@@ -91,11 +91,15 @@ export async function listAgendaEvents(
 	`);
 
 	const summaryMap = new Map<string, { present: number; absent: number; total: number }>();
-	for (const row of summaryRows as unknown as Array<{
-		event_id: string;
-		present_count: string;
-		absent_count: string;
-	}>) {
+	for (const row of (
+		summaryRows as unknown as {
+			rows: Array<{
+				event_id: string;
+				present_count: string;
+				absent_count: string;
+			}>;
+		}
+	).rows) {
 		const present = Number(row.present_count ?? 0);
 		const absent = Number(row.absent_count ?? 0);
 		summaryMap.set(row.event_id, {

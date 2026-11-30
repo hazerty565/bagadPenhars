@@ -489,3 +489,53 @@
 - **Prochaine étape** : `testeur` — étape 73 (`tests/member-queries.test.ts`),
   puis intégrateur (build final), tech-lead (revue), sécurité, pentest,
   déployeur.
+
+## Phase : Correction des agrégats `tx.execute()` — 2026-11-28
+
+- **Action** : Après accord client, correction Backend des lectures d'agrégats
+  dans `overview.ts`, `agenda.ts` et `events.ts`.
+- **Résultat** : Les trois consommateurs parcourent désormais la propriété
+  `.rows` du résultat Drizzle `node-postgres`, au lieu de traiter le résultat
+  lui-même comme un tableau. Cela corrige la cause fournie pour le 500 de
+  `/dashboard` et prévient la même exception sur l'agenda et le détail d'un
+  événement.
+- **Vérifications** : `pnpm run check` réussi (0 erreur, 20 avertissements
+  préexistants) ; `pnpm run build` réussi ; `pnpm run lint` échoue sur le
+  formatage Prettier de `equipe/INTEGRATION.md` et `equipe/REVUE.md`, tandis que
+  les trois fichiers backend passent les contrôles ciblés. Aucun test
+  fonctionnel ni accès HTTP local rejoué.
+- **Itérations** : 1 correction Backend.
+- **Fichiers modifiés** : `src/lib/server/member/queries/overview.ts`,
+  `src/lib/server/member/queries/agenda.ts`,
+  `src/lib/server/member/queries/events.ts`,
+  `equipe/HISTORIQUE.md`.
+- **Prochaine étape** : nouvel Intégrateur puis nouvelle revue Tech Lead sur
+  l'état corrigé ; conserver les défauts et points non vérifiés précédents.
+
+## Phase : Re-intégration après correction — 2026-11-28
+
+- **Action** : Contrôles de l'Intégrateur après la correction Backend.
+- **Résultat** : `check` et `build` réussis. `lint` échoue uniquement sur
+  `equipe/REVUE.md` ; les fichiers backend corrigés passent Prettier et ESLint.
+  Le build signale toujours `hyperdrive_binding` inconnu et `EPERM` à
+  l'écriture du journal Wrangler. Aucun serveur local accessible : smoke test,
+  relecture HTTP du dashboard et preuve de migration non effectués. Verdict
+  Intégrateur : **À REFAIRE**.
+- **Itérations** : 1 contrôle aval.
+- **Fichiers modifiés** : `equipe/INTEGRATION.md`, rapport mis à jour par
+  l'Intégrateur.
+- **Prochaine étape** : re-revue Tech Lead.
+
+## Phase : Re-revue Tech Lead après correction — 2026-11-28
+
+- **Action** : Revue indépendante du patch `.rows` et des défauts toujours
+  ouverts.
+- **Résultat** : Le patch `.rows` est conforme dans les trois fichiers. La
+  revue reste **À REFAIRE** : 4 défauts P1 et 2 P2 demeurent, dont les DTO
+  d'administration incomplets et les assertions triviales de l'étape 73. Le
+  500 n'a pas été rejoué en HTTP ; tests fonctionnels, migration `0008` sur
+  Neon et bindings réels non vérifiés.
+- **Itérations** : 1 contrôle aval.
+- **Fichiers modifiés** : `equipe/REVUE.md`, rapport mis à jour par le Tech Lead.
+- **Prochaine étape** : point de contrôle client avant le Testeur ; ne pas
+  poursuivre les contrôles aval sans arbitrage explicite.

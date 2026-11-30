@@ -12,7 +12,9 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
+		"lint:src": "prettier --check src && eslint src",
 		"format": "prettier --write .",
+		"format:src": "prettier --write src",
 		"test:unit": "vitest",
 		"test": "vitest run",
 		"db:generate": "drizzle-kit generate",
@@ -62,6 +64,7 @@
 		"image-size": "2.1.0",
 		"leaflet": "^1.9.4",
 		"pg": "^8.13.1",
+		"postgres": "^4.1.1",
 		"resend": "^4.0.0",
 		"svelte-i18n": "4.0.1",
 		"zod": "^3.24.2"

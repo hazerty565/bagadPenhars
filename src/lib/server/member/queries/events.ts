@@ -122,11 +122,13 @@ export async function getEventDetail(
 	`);
 
 	const summary = (
-		summaryResult as unknown as Array<{
-			present_count: string;
-			absent_count: string;
-		}>
-	)[0];
+		summaryResult as unknown as {
+			rows: Array<{
+				present_count: string;
+				absent_count: string;
+			}>;
+		}
+	).rows[0];
 	const presentCount = Number(summary?.present_count ?? 0);
 	const absentCount = Number(summary?.absent_count ?? 0);
 
