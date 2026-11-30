@@ -1,0 +1,21 @@
+{
+	"name": "bagadpenhars",
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"compatibility_date": "2026-11-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"r2_buckets": [
+		{ "binding": "PUBLIC_STORAGE", "bucket_name": "bagad-public" },
+		{ "binding": "PRIVATE_FILES", "bucket_name": "bagad-private" }
+	],
+	"hyperdrive": [
+		{ "binding": "HYPERDRIVE", "id": "3335964515ee4afcbe83ea7f748ca8c2" }
+	],
+	"dev": {
+		"ip": "localhost",
+		"port": 8787
+	}
+}
