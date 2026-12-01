@@ -240,6 +240,8 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Corriger `brief.md` §2 bis → `interne` (aligner sur décisions Q-A1/Q-A2 déjà validées) / **B** Revenir à `pupitre` pour le chef (invalider Q-A2) / **C** Arbitrage client explicite sur la règle voulue.
 - **Recommandation architecte :** **A** — les décisions Q-A1/Q-A2 ont été validées par le client le 2026-11-20 et sont appliquées en base + backend + contrat. Le brief doit être aligné pour cohérence documentaire.
 - **Impact :** Si **A** : mise à jour `brief.md` §2 bis, alignement formulaire (déjà `interne`), suppression branche `pupitre` dans `normalizeInput`. Si **B** : migration + code + contrat à revoir (régression Q-A2).
+  REPONSE CLIENT : Recommandation **A** On retient donc la règle suivante : un chef de pupitre crée un événement avec la visibilité interne et cible exactement un pupitre qu’il dirige.
+Le brief.md devra être corrigé pour s’aligner sur les décisions déjà validées dans Q-A1 et Q-A2, ainsi que sur le contrat API. On ne revient pas sur la règle pupitre.
 
 ### Q2 2026-11-30 — TTL d'invitation 1 h vs 7 j (A-33, D-05)
 
@@ -248,7 +250,10 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Aligner à 1 h (création, relance, validation, libellés) + **invalider** les jetons existants sur `test` (nettoyage) / **B** Aligner à 1 h + **laisser expirer** les jetons 7 j existants (pas de nettoyage) / **C** Migrer les jetons existants (recalculer `expires_at` = `created_at` + 1 h) — complexe, risqué.
 - **Recommandation architecte :** **A** — cohérence brief + sécurité (fenêtre d'exposition minimale). Nettoyage `test` trivial (suppression lignes `expires_at > now() + 1h`).
 - **Impact :** Migration additive si colonnes `expires_at` modifiées en masse ; sinon simple correction code + nettoyage données `test`.
-
+REPONSE CLIENT : Recommandation architecte :** **A** Validité des invitations : 1 heure.
+Application de cette durée à la création, au renvoi et à la validation.
+Correction des libellés dans l'interface.
+Invalidation des anciens jetons encore valides sur la branche test.
 ### Q3 2026-11-30 — Périmètre V1 : uploads R2 + OneSignal + suppression compte (A-04, A-05, A-06)
 
 - **Contexte :** Le brief rend obligatoires : partitions PDF (uploads R2), albums photos (uploads R2 + conversion WebP), notifications push OneSignal, parcours suppression de compte. Le code ne fournit que des **simulations** (A-04, A-05, A-06 = REFUSÉ par l'audit).
@@ -256,7 +261,7 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Livrer vraiment : uploads R2 documents/photos/avatar (étapes 77–79), OneSignal réel (étape 80), suppression compte complète (étape 81) — **exigé par le brief** / **B** Retirer proprement : supprimer boutons « Déposer », « Envoyer notification », « Supprimer mon compte » ; masquer pages correspondantes ; documenter comme « V2 » / **C** Livrer partiel (ex. uploads seulement) + documenter le reste comme non livré.
 - **Recommandation architecte :** **A** — le brief est le contrat produit ; « simulation » n'est pas une livraison. Les étapes 77–81 du plan sont dimensionnées pour cela.
 - **Impact :** Nécessite bindings R2 actifs en local/test (`wrangler.local.jsonc`), secrets OneSignal serveur, migrations `account_deletion_requests` (existante) + traitement admin.
-
+REPONSE CLIENT : Recommandation architecte :** **A**
 ### Q4 2026-11-30 — Déploiement V1 avec ou sans R2 activé en production (A-12, D-08, Q-2026-11-30-01)
 
 - **Contexte :** Décision client reçue : `wrangler.local.jsonc` = local/test avec bindings R2 **actifs** ; `wrangler.jsonc` (git/production) = bindings déclarés **sans R2 activé** sur le compte Cloudflare. Les noms de bindings attendus par le code sont `R2_PUBLIC` / `R2_PRIVATE` (alignés dans les deux fichiers). Les parcours R2 (uploads documents, photos, avatar, quota) sont **testables en local/test** mais **indisponibles en production** tant que R2 n'est pas activé sur le compte Cloudflare.
@@ -264,7 +269,13 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Déployer V1 sans R2 production (point de contrôle client : « R2 non activé en prod, parcours upload indisponibles ») / **B** Attendre activation R2 production / **C** Activer R2 production maintenant (action Cloudflare).
 - **Recommandation architecte :** **Ouverte** — **NE PAS DÉCIDER**. Point de contrôle client obligatoire. Présenter les deux options avec conséquences : A = V1 livrable plus tôt, mais uploads/documents/photos/avatar ne fonctionnent pas en prod ; B/C = délai selon Cloudflare, mais V1 complète.
 - **Impact :** Si **A** : documentation release note « R2 non activé en production — uploads testés en local/test uniquement » ; monitoring quota inutile en prod. Si **B/C** : attendre action Cloudflare.
-
+REPONSE CLIENT : Utilisation de R2 uniquement pour le local, et R2 production ne sera actif uniquement quand il sera activé, c'est a dire lors du deploiement en production finale.
+La règle retenue est donc :
+- Local : R2 actif et utilisé pour développer et tester les fonctionnalités.
+- Production avant la livraison finale : R2 non activé.
+- Déploiement final : activation et configuration de R2 sur Cloudflare, puis vérification des uploads en production.
+- Objectif : ne pas considérer la V1 comme entièrement livrée tant que R2 n'est pas opérationnel en production.
+Cela évite de confondre les tests locaux avec la disponibilité réelle en production.
 ### Q5 2026-11-30 — Contrainte unique partielle « un chef par pupitre » (A-17)
 
 - **Contexte :** Le brief exige « au plus un chef par pupitre ». Le schéma a une unicité `(profile_id, pupitre_id)` mais **pas** d'index unique partiel sur `pupitre_id WHERE is_chef = true`. Des doublons sont possibles sur `test`.
@@ -272,7 +283,10 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Nettoyer doublons sur `test` (requête `GROUP BY pupitre_id HAVING count(*) FILTER (WHERE is_chef) > 1`) + créer index unique partiel / **B** Créer l'index seulement (échec immédiat si doublons) / **C** Reporter à post-V1.
 - **Recommandation architecte :** **A** — préalable nettoyage obligatoire pour que la migration passe. Migration additive `0009_unique_chef_per_pupitre`.
 - **Impact :** Une migration additive, applicable sur `test` après nettoyage, avant `production`.
-
+REPONSE CLIENT :Recommandation architecte :** **A** On retient un seul chef par pupitre, avec une garantie au niveau PostgreSQL :
+- Nettoyage des éventuels doublons sur la branche test.
+- Ajout d'un index unique partiel sur pupitre_id pour les lignes où is_chef = true.
+- La base empêchera ainsi toute attribution d'un deuxième chef au même pupitre.
 ### Q6 2026-11-30 — Singleton `storage_usage` (A-18)
 
 - **Contexte :** La table `storage_usage` a un identifiant UUID généré, sans contrainte singleton. Les fonctions de quota (`0008`) verrouillent une ligne avec `ORDER BY updated_at LIMIT 1` ; les lecteurs admin décrivent/consomment cette table comme une ligne globale unique.
@@ -280,7 +294,12 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Clé constante (`'00000000-0000-0000-0000-000000000001'::uuid`) + contrainte `CHECK (id = ...)` / **B** Contrainte `UNIQUE` sur une colonne technique / **C** Reporter.
 - **Recommandation architecte :** **A** — clé constante explicite, intention claire. Migration additive `0010_storage_usage_singleton` + migration données existantes vers clé unique **avant** activation upload (étape 77).
 - **Impact :** Migration additive, données `test` migrées vers singleton.
-
+REPONSE CLIENT : On retient une seule ligne globale dans storage_usage :
+- UUID constant : 00000000-0000-0000-0000-000000000001.
+- Contrainte CHECK pour empêcher un autre identifiant.
+- Migration des données existantes sur test.
+- Migration additive 0010_storage_usage_singleton.
+Le quota global de 8 Go reposera ainsi sur un compteur unique.
 ### Q7 2026-11-30 — Suppression événement par chef — cascade réponses (SEC-RLS-M03, Question 4 2026-11-20)
 
 - **Contexte :** Q-A4 autorise le chef à supprimer un événement mono-pupitre de son pupitre. La FK `event_responses.event_id` est en `ON DELETE CASCADE` : la suppression détruit **irréversiblement** toutes les réponses associées. §12.2 ne prévoit l'anonymisation des réponses (`profile_id = NULL`) qu'à la suppression de compte, jamais à la suppression d'événement.
@@ -289,6 +308,12 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Recommandation architecte :** **C** — cohérent avec conservation réponses (§12.2) et évite qu'un chef efface l'historique d'une répétition passée. Implémentation : dans `events_delete`, ajouter `AND NOT EXISTS (SELECT 1 FROM event_responses r WHERE r.event_id = id)` ou vérifier date + réponses.
 - **Impact :** Migration additive sur `events_delete` (fonction SECURITY DEFINER) ou garde applicative + policy.
 
+REPONSE CLIENT : je souhaites pas conserver l'historique des événements : lorsqu'un événement est supprimé, ses réponses (présences et absences) peuvent donc être supprimées définitivement avec lui.
+Concrètement :
+- Suppression d'un événement : suppression définitive.
+- Suppression en cascade des réponses associées (ON DELETE CASCADE).
+- Pas de mécanisme d'annulation (cancelled_at) ni d'archivage pour conserver les événements passés.
+ils restent modifiables par leurs créateurs, mais leur visibilité actuelle est conservée et ne peut pas être changée. Cela évite de casser les données existantes tout en appliquant la nouvelle règle aux futurs événements.
 ### Q8 2026-11-30 — Événements `pupitre` existants modifiables par leur chef (Question 1 2026-11-20)
 
 - **Contexte :** 4 événements `pupitre` créés par des chefs sur `test`. Q-A2 interdit désormais la visibilité `pupitre` à un chef.
@@ -296,7 +321,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Non modifiables (seul secrétaire/admin) / **B** Modifiables **sans changer la visibilité** (`OLD.visibility` figée) / **C** Campagne données → passer en `interne`.
 - **Recommandation architecte :** **B** (si client confirme) — préserve la capacité de correction sans élargir les droits. Migration ne réécrit pas les données.
 - **Impact :** `WITH CHECK` sur `events_update` : `visibility = OLD.visibility` pour ces cas.
-
+REPONSE CLIENT : Les quatre événements existants conservent leur visibilité pupitre :
+- Leurs créateurs peuvent toujours les modifier.
+- La visibilité existante est conservée (OLD.visibility).
+- Ils ne peuvent pas changer cette visibilité.
+- La nouvelle règle s'applique aux événements créés après la correction.
 ### Q9 2026-11-30 — `can_view_event` branche `created_by` (Question 2 2026-11-20)
 
 - **Contexte :** Q-A1 ne touche qu'à la gestion. La lecture `app.can_view_event()` conserve `OR e.created_by = app.current_profile_id()`.
@@ -304,7 +333,8 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Conserver (aucun changement) / **B** Aligner sur visibilité seule.
 - **Recommandation architecte :** **A** — ne pas masquer un événement créé par l'utilisateur lui-même. Décision explicite, documentée.
 - **Impact :** Aucun changement code/base ; seulement confirmation client.
-
+REPONSE CLIENT : Le créateur conserve le droit de consulter son événement, même s'il ne dirige plus le pupitre concerné. 
+La règle e.created_by = app.current_profile_id() est donc conservée dans app.can_view_event().
 ### Q10 2026-11-30 — Chef multi-pupitres + événement multi-pupitres (Question 3 2026-11-20)
 
 - **Contexte :** Q-A2 impose exactement 1 pupitre à un chef, même s'il en dirige plusieurs.
@@ -312,7 +342,10 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Statu quo (exactement 1) / **B** Autoriser N pupitres dirigés par lui (toujours `interne`) / **C** B sans changer visibilité.
 - **Recommandation architecte :** **A** — règle simple, testable, cohérente V1. **B** si friction réelle en usage.
 - **Impact :** Aucun changement si A ; migration + code + contrat si B.
-
+REPONSE CLIENT :Recommandation architecte :** **A** Un événement concerne exactement un seul pupitre.
+- Le chef choisit un pupitre qu'il dirige.
+- Pour organiser un événement concernant plusieurs pupitres, il faut créer plusieurs événements.
+- Les règles de visibilité et de gestion restent simples et cohérentes
 ### Q11 2026-11-30 — Source données publiques unique (A-09)
 
 - **Contexte :** `src/lib/data/agenda.ts` et `articles.ts` sont des tableaux statiques « provisoires » non reliés à Neon. Le brief exige agenda public (événements `public`) et actualités publiées.
@@ -320,7 +353,10 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Neon seulement (cohérence admin → public) / **B** Statique provisoire validée / **C** Hybride (fallback statique si Neon vide).
 - **Recommandation architecte :** **A** — même contenu édité visible publiquement, seules données publiques rendues. Données statiques retirées ou basculées en fallback.
 - **Impact :** Loaders publics alignés ; modifications admin → visible publiquement sans redéploiement.
-
+REPONSE CLIENT : Recommandation architecte :** **A** Neon sera la source unique des données publiques :
+- Agenda : événements avec visibility = 'public'.
+- Articles : articles avec is_published = true.
+- Pas de données statiques de secours ni de doublons dans le code.
 ### Q12 2026-11-30 — Page `/media` vide (A-10)
 
 - **Contexte :** Route publique `/media` existe, page Svelte vide (0 octet), loader retourne `{}`.
@@ -328,7 +364,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Implémenter (si R2 livré, étapes 78/84) / **B** Retirer lien nav + route 404 temporaire.
 - **Recommandation architecte :** **A** (si uploads R2 livrés) — cohérence brief (albums photo publics). Sinon **B** en attendant.
 - **Impact :** Si A : loaders + composants + R2 publics. Si B : suppression route + lien nav.
-
+REPONSE CLIENT : La page /media sera une véritable galerie publique :
+- Développement et tests avec R2 en local.
+- Stockage des photos et médias publics dans le bucket R2 public.
+- Galerie alimentée par les médias disponibles.
+- Activation de R2 en production uniquement lors du déploiement final.
 ### Q13 2026-11-30 — TLS `rejectUnauthorized: false` (A-07)
 
 - **Contexte :** `src/lib/db/index.ts` et `db-admin.ts` : `ssl: { rejectUnauthorized: false }`. Canal chiffré mais certificat non vérifié. Hyperdrive/Neon peuvent imposer un comportement spécifique.
@@ -336,7 +376,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** `rejectUnauthorized: true` (ou CA explicite) en local + documenter chemin Hyperdrive séparément / **B** Maintenir `false` si Hyperdrive l'impose (à vérifier).
 - **Recommandation architecte :** **A** — sécurité par défaut. Documenter dans `docs/database.md` §1 : local = vérification CA ; Cloudflare = terminaison TLS par Hyperdrive (de confiance).
 - **Impact :** Code local corrigé ; documentation matrice environnements.
-
+REPONSE CLIENT : La vérification TLS sera activée :
+- rejectUnauthorized: true par défaut.
+- En local, utiliser une CA explicite si nécessaire.
+- Documenter séparément le fonctionnement de Cloudflare Hyperdrive.
+- Ne pas désactiver la vérification des certificats sans justification technique démontrée.
 ### Q14 2026-11-30 — Clôture RSVP après minuit — `TODAY` figé (A-22)
 
 - **Contexte :** `src/lib/member/clock.ts` : `TODAY` calculé une fois à l'import ; `isLocked()` compare à cette constante. Aussi importé côté serveur (`commands.ts` validation réponse). Au passage de minuit Paris, l'interface et la validation serveur peuvent appliquer la veille jusqu'au rechargement du module.
@@ -344,7 +388,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** `parisToday()` calculé **à chaque appel** (côté client + serveur) + fonction SQL `app.today_paris()` pour validation base / **B** Contrainte SQL `CHECK` sur `event_responses` (complexe, heure non stockée) / **C** Laisser applicatif seulement (risque connu).
 - **Recommandation architecte :** **A** — défense en profondeur : applicatif (chaque décision) + base (fonction SQL utilisée par policies/guards). `TODAY` supprimé.
 - **Impact :** `clock.ts` corrigé ; `commands.ts` validation réponse utilise `parisToday()` ; policies RLS utilisent `app.today_paris()`.
-
+REPONSE CLIENT : La gestion des dates utilisera le fuseau horaire Europe/Paris :
+- Recalcul de la date à chaque appel côté client et serveur.
+- Création d'une fonction SQL app.today_paris().
+- Utilisation de cette fonction pour les règles RLS et les contrôles côté base de données.
+- Plus de date TODAY figée au chargement de l'application.
 ### Q15 2026-11-30 — Limite corps JSON/multipart (A-35)
 
 - **Contexte :** `POST /api/member/action` parse JSON sans limite ; formulaire contact `request.formData()` sans plafond. Limite Cloudflare possible mais non démontrée.
@@ -352,7 +400,12 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** 1 Mo JSON / 500 Ko formulaire (refus précoce `413` / `payload_too_large`) / **B** Aligner sur limite Cloudflare seule (non documentée dans le code).
 - **Recommandation architecte :** **A** — défense en profondeur. Lecture streaming avec compteur octets.
 - **Impact :** Handler `api/member/action` + action contact modifiés.
-
+REPONSE CLIENT : Recommandation architecte :** **A**
+Des limites applicatives seront mises en place :
+- JSON : maximum 1 Mo.
+- Formulaires multipart : maximum 500 Ko.
+- Dépassement : HTTP 413 payload_too_large.
+- Les fichiers destinés à R2 disposeront d'un mécanisme d'envoi adapté, indépendant de ces limites générales.
 ### Q16 2026-11-30 — Origine invitation depuis `url.origin` (A-16)
 
 - **Contexte :** `commands.ts` `buildInvitationUrl` utilise `url.origin` (requête) pour fabriquer le lien d'invitation. Risque `Host` non fiable.
@@ -360,7 +413,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** `BETTER_AUTH_URL` (variable serveur canonique) / **B** Liste blanche origines autorisées.
 - **Recommandation architecte :** **A** — simplicité, une seule source de vérité. `url.origin` plus jamais transmis au service métier.
 - **Impact :** `api/member/action/+server.ts` ne transmet plus l'origine ; `buildInvitationUrl` lit `BETTER_AUTH_URL`.
-
+REPONSE CLIENT : Recommandation architecte :** **A**  Les liens d'invitation seront construits à partir de BETTER_AUTH_URL configuré côté serveur.
+- URL locale pour le développement.
+- URL dédiée pour l'environnement Preview.
+- URL officielle pour la production.
+- Ne plus utiliser directement url.origin pour générer les invitations.
 ### Q17 2026-11-30 — Échappement HTML noms dans e-mails (A-15)
 
 - **Contexte :** `src/lib/server/auth.ts` `sendResetPassword`, `sendVerificationEmail` : `user.name` interpolé brut dans HTML.
@@ -368,7 +425,8 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** `escapeHtml(user.name)` systématique / **B** Template engine avec auto-échappement.
 - **Recommandation architecte :** **A** — minimal, sans dépendance. URL Better Auth validée/échappée aussi.
 - **Impact :** Deux fonctions `auth.ts` corrigées.
-
+REPONSE CLIENT : Recommandation architecte :** **A** Tous les noms d'utilisateurs injectés dans les e-mails HTML seront systématiquement échappés avec escapeHtml(user.name).
+Cela évite qu'un contenu HTML ou JavaScript malveillant soit interprété dans les e-mails.
 ### Q18 2026-11-30 — `isChef` dans RLS `profile_pupitres_select` (SEC-RLS-F06)
 
 - **Contexte :** Q-A5 retire `is_chef` de `app.member_directory` (façade). La policy `profile_pupitres_select` autorise tout membre actif à lire toutes les lignes `profile_pupitres`, `is_chef` compris.
@@ -376,7 +434,11 @@ Les cinq questions ci-dessous ne bloquent **aucune** étape du plan. Elles sont 
 - **Options possibles :** **A** Fonction `app.is_chef_of(p_pupitre_id)` SECURITY DEFINER + restreindre `profile_pupitres_select` à `(pupitre_id, profile_id)` pour membres / **B** Documenter limite acceptée (hors `0006`).
 - **Recommandation architecte :** **A** — défense en profondeur cohérente avec « `isChef` strictement interne ». Migration additive hors `0006`.
 - **Impact :** Nouvelle fonction + policy modifiée ; `is_chef` plus jamais lu directement par membres.
-
+REPONSE CLIENT :Recommandation architecte :** **A**
+La politique RLS profile_pupitres_select sera corrigée :
+- Création de app.is_chef_of(p_pupitre_id) avec SECURITY DEFINER.
+- Restriction de la lecture aux associations de profils et pupitres autorisées.
+- Un chef ne pourra plus consulter inutilement les associations concernant d'autres pupitres.
 ---
 
 *Fin des questions — `docs/questions.md`*
