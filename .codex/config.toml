@@ -1,0 +1,4 @@
+[agents]
+# Le workflow du projet impose une coordination séquentielle via le Chef.
+enabled = true
+max_threads = 1

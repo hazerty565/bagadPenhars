@@ -30,6 +30,8 @@
 > public ; aucune action de formulaire renommée ; aucune modification d'écran.**
 > Les guards de §2.7 et le contexte RLS `app.profile_id` (§11, §12.8) restent
 > inchangés et s'appliquent à **chaque** lecture ciblée.
+>
+> **Mise à jour du 2026-11-30 — intégration de l'audit statique client (`equipe/AUDIT_REPORT_client.md`, constats A-01 à A-38 et D-01 à D-09, verdict global REFUSÉ pour une mise en production V1 en l'état) et de la précision client Q-2026-11-30-01 (wrangler à deux fichiers).** Cette mise à jour est **ciblée** : elle ne modifie le contrat **que là où l'audit impose un changement de contrat** (R-013/I-029 enveloppe d'erreur, D-04 visibilité chef, DTO event/agenda/notifications/admin §3.1/§7.11/§11.1, §5.4+callback reset-password, §7.7 upload avatar, §10+§12.4 R2 bindings/quota, §12.5 OneSignal, §7.9 suppression compte, §5.5/§5.6 TTL invitation 1 h, §2.5 jour Europe/Paris). Toute divergence entre sources produit (`brief.md` vs `questions.md`) est **SIGNALÉE**, jamais tranchée par l'architecte. Les questions ouvertes sont consignées dans `docs/questions.md` (section 2026-11-30).
 
 ---
 
@@ -70,6 +72,8 @@ Il ne couvre pas le code interne des composants Svelte, ni les détails d'implé
 **Erreur de load** — `throw error(status, { code, message })` ; le frontend affiche `+error.svelte`.
 
 Les types existants `src/lib/types.ts` (`ApiSuccess`, `ApiError`, `PaginatedResponse`) sont la référence. `ApiError.status` est dupliqué dans le corps pour les clients qui ne lisent pas le statut HTTP.
+
+> **Alignement imposé par l'audit (R-013, I-029) :** L'endpoint `POST /api/member/action` **doit** renvoyer l'enveloppe d'erreur prescrite ci-dessus (`{ success: false, error: { code, message, status, fields? } }`) et non un objet plat `{ message, code }`. Le consommateur frontend (`store.svelte.ts` `request()`) doit être aligné en conséquence. C'est un **changement de contrat** requis avant production.
 
 ### 2.3 Nommage et types
 
@@ -137,6 +141,7 @@ Codes applicatifs complémentaires :
 | `email_failed`        | 502    | Resend n'a pas accepté l'envoi.                             |
 | `rate_limited`        | 429    | Trop de tentatives.                                         |
 | `internal_error`      | 500    | Erreur serveur non exposée.                                 |
+| `payload_too_large`   | 413    | Corps JSON/multipart au-delà de la limite applicative.      |
 
 **Erreurs standard** : tout endpoint gardé peut renvoyer `unauthenticated`, `account_pending`, `account_suspended`, `no_role`, `insufficient_role` et `internal_error`. Toute action de formulaire peut renvoyer `validation_error`. Les blocs ci-dessous ne listent que les erreurs **spécifiques**.
 
@@ -144,9 +149,10 @@ Codes applicatifs complémentaires :
 
 - `eventDate` est une date civile (`2026-11-07`), sans heure.
 - L'état d'un événement et le verrouillage RSVP se calculent avec le jour courant de `Europe/Paris` :
-  `(now() AT TIME ZONE 'Europe/Paris')::date`.
+  - **Côté serveur** : fonction SQL `app.today_paris()` ou `parisToday()` (calculé **à chaque appel**, jamais constant figé à l'import du module).
+  - **Côté client** : `parisToday()` depuis `src/lib/member/clock.ts` (calculé à chaque décision).
 - Un événement daté du `2026-11-07` est ouvert jusqu'au `2026-11-07` inclus ; il est clos à partir du `2026-11-08 00:00` `Europe/Paris`.
-- Aucun calcul de clôture ne doit être fait uniquement côté client : le serveur revérifie toujours.
+- **Alignement imposé par l'audit (A-11, A-22) :** Aucune constante `TODAY` figée à l'import du module (côté serveur comme côté client). La clôture doit être respectée par PostgreSQL (fonction SQL) **et** révérifiée côté serveur à chaque écriture.
 
 ### 2.6 Pagination et tri
 
@@ -341,13 +347,9 @@ export interface NotificationLogEntry {
 }
 ```
 
-### 3.1 DTO de page — chargement ciblé (2026-11-25)
+### 3.1 DTO de page — chargement ciblé (2026-11-25, alignés audit A-01, A-02, A-03, A-23, A-25, A-26, D-01, D-02, D-03)
 
-**Deux enveloppes seulement**, et un DTO par page. Le nom des champs est celui
-**réellement lu par les composants** (`src/lib/member/types.ts` : `date`, `type`,
-`status`, `pupitreIds`, `location`…), et non les noms idéalisés `eventDate` /
-`state` du §3 : l'interface est inchangée, aucun composant n'est réécrit. Voir
-§13 point 23.
+**Deux enveloppes seulement**, et un DTO par page. Le nom des champs est celui **réellement lu par les composants** (`src/lib/member/types.ts` : `date`, `type`, `status`, `pupitreIds`, `location`…), et non les noms idéalisés `eventDate` / `state` du §3 : l'interface est inchangée, aucun composant n'est réécrit. Voir §13 point 23.
 
 ```ts
 export type PageSection =
@@ -365,7 +367,8 @@ export type PageSection =
 	| 'invitations'
 	| 'adminMembers'
 	| 'settings'
-	| 'adminOverview';
+	| 'adminOverview'
+	| 'articleForm'; // AJOUT audit A-03
 
 /** `+layout.server.ts` — socle chargé à chaque navigation. */
 export interface MemberShell {
@@ -380,10 +383,7 @@ export interface MemberPageEnvelope<S extends PageSection = PageSection, D = unk
 }
 ```
 
-**Types de page.** Ils réutilisent les types de `src/lib/member/types.ts`
-(`MemberProfile`, `MemberEvent`, `MemberDocument`, `MemberNotification`,
-`MemberArticle`, `MemberAlbum`, `MemberInvitation`, `MemberPreferences`,
-`MemberSettings`) et n'ajoutent que ce que la page doit calculer côté serveur.
+**Types de page.** Ils réutilisent les types de `src/lib/member/types.ts` (`MemberProfile`, `MemberEvent`, `MemberDocument`, `MemberNotification`, `MemberArticle`, `MemberAlbum`, `MemberInvitation`, `MemberPreferences`, `MemberSettings`) et n'ajoutent que ce que la page doit calculer côté serveur.
 
 ```ts
 /** Projection d'annuaire : §12.3 uniquement, aucune valeur fabriquée. */
@@ -410,7 +410,7 @@ export interface MemberEventPageItem extends MemberEvent {
 }
 
 export interface OverviewPageData {
-	events: MemberEventPageItem[]; // 10 prochains visibles
+	events: MemberEventPageItem[]; // 10 prochains visibles (filtrés date >= today_paris() AVANT LIMIT)
 	notifications: MemberNotification[]; // 3 dernières, readBy = soi
 	documentsCount: number;
 }
@@ -428,6 +428,10 @@ export interface EventDetailPageData {
 
 export interface EventFormPageData {
 	event: MemberEvent | null;
+}
+
+export interface ArticleFormPageData { // AJOUT audit A-03
+	article: MemberArticle | null;
 }
 
 export interface PupitrePageData {
@@ -504,23 +508,9 @@ export type CommandResult =
 	  };
 ```
 
-> `MemberProfile` conserve `pupitres: MemberProfilePupitre[]` **pour le profil
-> courant** (nécessaire aux aides d'interface `chefPupitreIds` / `isChefOf`) ;
-> `DirectoryProfile` n'expose **jamais** `email`, `role`, `accountStatus`,
-> `joinedAt` ni `isChef` (§12.3, Q-A5). L'affichage des chefs par
-> `/dashboard/pupitre*` et l'édition par `/dashboard/admin/membres` restent
-> servis par leurs projections dédiées (voir §13 point 21).
+> `MemberProfile` conserve `pupitres: MemberProfilePupitre[]` **pour le profil courant** (nécessaire aux aides d'interface `chefPupitreIds` / `isChefOf`) ; `DirectoryProfile` n'expose **jamais** `email`, `role`, `accountStatus`, `joinedAt` ni `isChef` (§12.3, Q-A5). L'affichage des chefs par `/dashboard/pupitre*` et l'édition par `/dashboard/admin/membres` restent servis par leurs projections dédiées (voir §13 point 21).
 >
-> **Conséquence sur le store** (`src/lib/member/store.svelte.ts`) : le getter
-> `member.profiles` devient `DirectoryProfile[]`, et la page d'administration des
-> membres lit une **section distincte** `member.adminMembers`
-> (`MemberAdminSummary[]`). Aucun balisage ne change ; seules les lignes de
-> `<script>` qui choisissent la source de données peuvent être ajustées.
-> `MemberAdminSummary` (§3) est étendu, pour l'écran existant, de
-> `musicianLevel`, `bureauPosition` et `bureauPositionId` (ce dernier n'est
-> jamais exposé hors de `listAdminMembersPage`, il sert à l'édition du titre).
-> `DirectoryProfile` ne porte que des champs affichables : une valeur absente est
-> `null`, jamais `''` ni une valeur inventée.
+> **Conséquence sur le store** (`src/lib/member/store.svelte.ts`) : le getter `member.profiles` devient `DirectoryProfile[]`, et la page d'administration des membres lit une **section distincte** `member.adminMembers` (`MemberAdminSummary[]`). Aucun balisage ne change ; seules les lignes de `<script>` qui choisissent la source de données peuvent être ajustées. `MemberAdminSummary` (§3) est étendu, pour l'écran existant, de `musicianLevel`, `bureauPosition` et `bureauPositionId` (ce dernier n'est jamais exposé hors de `listAdminMembersPage`, il sert à l'édition du titre). `DirectoryProfile` ne porte que des champs affichables : une valeur absente est `null`, jamais `''` ni une valeur inventée.
 
 ---
 
@@ -545,6 +535,8 @@ export type CommandResult =
 | Modifier les pupitres d'un membre                     | non                      | non                                            | oui                                          | oui             |
 | Modifier son propre profil                            | oui (hors rôle/pupitres) | oui                                            | oui                                          | oui             |
 
+> **Divergence source produit signalée (D-04) :** `docs/brief.md` §2 bis indique qu'un chef crée un événement `pupitre` ciblé sur son pupitre. Les décisions Q-A1/Q-A2 (2026-11-20), reprises dans ce contrat (§9.8, §11.2, §12.1), imposent **`interne` avec exactement 1 pupitre dirigé** et précisent que l'ancienne règle `pupitre` est abandonnée. Le formulaire client suit `interne` ; `normalizeInput()` efface les cibles si visibilité ≠ `pupitre` — **incohérence à résoudre par arbitrage client** (voir `docs/questions.md` Q1 2026-11-30). **L'architecte ne tranche pas.**
+
 ---
 
 ## 5. Authentification et compte
@@ -565,6 +557,7 @@ export type CommandResult =
 - **Succès** : `200 { success: true, data: { redirectTo: '/dashboard' } }`.
 - **Erreurs** : `400 validation_error` (e-mail invalide ou mot de passe < 6), `401 invalid_credentials`.
 - **Règles** : message d'erreur identique pour e-mail inconnu et mot de passe faux. Après connexion, un compte `pending` est redirigé vers `/auth/pending` ; un compte `suspended` reçoit `account_suspended`. La session est un cookie HTTP-only géré par Better Auth.
+- **Alignement audit (A-38) :** L'action **doit** lire et valider `redirectTo` (chemin relatif interne uniquement) depuis `url.searchParams` et rediriger vers lui après succès ; `/dashboard` reste la valeur par défaut.
 
 ### 5.3 `POST /auth/logout?/logout`
 
@@ -575,16 +568,16 @@ export type CommandResult =
 - **Erreurs** : `unauthenticated`.
 - **Règles** : invalide la session Better Auth et supprime le cookie. Aucun cache de page privée ne doit rester accessible après déconnexion.
 
-### 5.4 `POST /auth/reset-password?/requestReset`
+### 5.4 `POST /auth/reset-password?/requestReset` et **callback** — A-37, D-07
 
-- **État** : existe (`src/routes/auth/reset-password/+page.server.ts`).
+- **État** : `requestReset` existe (`src/routes/auth/reset-password/+page.server.ts`) ; **pages `forgot-password` et `reset-password` vides** ; **route callback `/auth/reset-password/callback` absente**.
 - **Garde** : aucune.
-- **Entrée** : `email: string`.
-- **Succès** : `200 { success: true, message: 'Si ce compte existe, un lien de réinitialisation a été envoyé.' }`.
+- **Entrée (requestReset)** : `email: string`.
+- **Succès (requestReset)** : `200 { success: true, message: 'Si ce compte existe, un lien de réinitialisation a été envoyé.' }`.
 - **Erreurs** : `400 validation_error` ; `429 rate_limited`.
-- **Règles** : ne jamais révéler l'existence de l'adresse. Le lien est envoyé par Resend via Better Auth et expire selon la configuration Better Auth (1 h pour l'invitation ; durée de réinitialisation à confirmer dans la configuration). Le formulaire `auth/forgot-password` doit appeler cette action ou être fusionné avec elle — **À CONFIRMER** (doublon de page, §13).
+- **Règles** : ne jamais révéler l'existence de l'adresse. Le lien est envoyé par Resend via Better Auth et expire selon la configuration Better Auth. **Le formulaire doit appeler cette action.** La page `forgot-password` (lien depuis login) et la page `reset-password` (nouveau mot de passe) doivent être implémentées. La route callback `/auth/reset-password/callback/+page.server.ts` **doit exister** : elle consomme le jeton Better Auth, valide le nouveau mot de passe côté serveur, et redirige vers `/auth/login`. L'URL fournie à Better Auth dans `requestReset` doit être **canonique** (`BETTER_AUTH_URL` + `/auth/reset-password/callback`), pas dérivée de `url.origin` (A-16).
 
-### 5.5 `POST /dashboard/admin/invitations?/invite` — canonique
+### 5.5 `POST /dashboard/admin/invitations?/invite` — canonique — A-33, D-05
 
 - **État** : logique existante sous `src/routes/auth/invitation/+page.server.ts` (action `invite`), à déplacer vers la route d'administration. **À CONFIRMER** : route canonique (voir §13).
 - **Garde** : `requireRole(locals, 'secretaire')` (secrétaire ou admin).
@@ -593,10 +586,11 @@ export type CommandResult =
 - **Erreurs** : `400 validation_error`, `409 conflict` (e-mail déjà utilisé), `502 email_failed`.
 - **Règles** :
   - Le compte Auth est créé immédiatement ; le profil reçoit `account_status = 'pending'` et `role = 'member'`. Le rôle n'est jamais choisi par l'inviteur à cette étape.
-  - Le jeton est aléatoire, stocké **empreinté** (SHA-256), à usage unique, expire après **1 heure** (Q-2026-11-17-02, option A du 2026-11-18). La même durée est configurée côté Better Auth : elle ne doit pas exister seulement dans la table `invitations` (`docs/Spec.md` §4.2 point 6).
+  - Le jeton est aléatoire, stocké **empreinté** (SHA-256), à usage unique, expire après **1 heure** (brief §3, Q-2026-11-17-02). La même durée est configurée côté Better Auth : elle ne doit pas exister seulement dans la table `invitations` (`docs/Spec.md` §4.2 point 6).
   - L'e-mail est envoyé par Resend ; le lien mène à l'acceptation (5.6).
   - Le pupitre attribué n'est pas modifiable par l'invité.
   - L'action est journalisée dans `activity_log` sans secret.
+  - **Alignement audit (A-33, D-05) :** TTL **1 heure** (pas 7 jours). Libellés interface = « 1 heure ». **Arbitrage requis** pour jetons déjà émis sur `test` (invalider / laisser expirer / migrer) — voir `docs/questions.md` Q2 2026-11-30.
   - **Dépendance bloquante : Q-2026-11-08-06** pour le mécanisme exact de création du compte Better Auth.
 
 ### 5.6 `GET /auth/invitation/accept?token=...&email=...` et `POST /auth/invitation/accept?/accept`
@@ -623,6 +617,7 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Succès** : `{ nextPublicEvents: PublicEvent[]; galleryPhotos: PublicPhoto[]; pupitres: Pupitre[] }`.
 - **Erreurs** : `404 not_found` si la langue n'est pas supportée.
 - **Règles** : `nextPublicEvents` contient au plus **2** événements `public` à venir, triés par date croissante ; `galleryPhotos` contient **3** photos publiques distinctes choisies au hasard (ou toutes si moins de 3), sélection fournie au rendu initial et conservée pendant l'hydratation. Aucun événement `interne` ou `pupitre`, aucun document privé.
+- **Alignement audit (A-09) :** Source unique Neon (`visibility = 'public'` + `state = 'actif'`) — données statiques `src/lib/data/` retirées ou basculées en fallback.
 
 ### 6.2 `GET /[lang=lang]/agenda` — agenda public (load)
 
@@ -630,7 +625,8 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Entrée** : `lang`.
 - **Succès** : `{ events: PublicEvent[] }`.
 - **Erreurs** : `404 not_found`.
-- **Règles** : uniquement `visibility = 'public'`, en lecture seule. Aucun formulaire RSVP sur cette page (F4). L'action `?/rsvp` existante sur cette route est un **écart à corriger** : elle doit être déplacée vers `/dashboard/agenda?/rsvp` (§7.2) ou supprimée.
+- **Règles** : uniquement `visibility = 'public'`, en lecture seule. Aucun formulaire RSVP sur cette page. L'action `?/rsvp` existante sur cette route est un **écart à corriger** : elle doit être déplacée vers `/dashboard/agenda?/rsvp` (§7.2) ou supprimée.
+- **Alignement audit (A-09) :** Source unique Neon (`visibility = 'public'` + `state = 'actif'`) — données statiques retirées.
 
 ### 6.3 `GET /[lang=lang]/articles` et `GET /[lang=lang]/articles/[slug]` (loads)
 
@@ -640,14 +636,16 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Succès (détail)** : `{ article: PublicArticle }`.
 - **Erreurs** : `404 not_found` si l'article n'existe pas ou n'est pas publié.
 - **Règles** : seuls les articles `is_published = true` sont lisibles publiquement. Un brouillon n'est ni rendu ni récupérable par un appel direct. Le contenu est du Markdown. `category`, `imageUrl` et `imageAlt` proviennent des colonnes nullables `articles.category`, `articles.image_url` et `articles.image_alt` (Q-2026-11-17-04, option A du 2026-11-18) : **une valeur vide n'est jamais affichée** et aucune valeur de remplacement n'est inventée.
+- **Alignement audit (A-09) :** Source unique Neon (`is_published = true`) — données statiques retirées.
 
-### 6.4 `GET /[lang=lang]/media` (load)
+### 6.4 `GET /[lang=lang]/media` (load) — A-10
 
 - **Garde** : publique.
 - **Entrée** : `lang`.
 - **Succès** : `{ albums: PublicAlbum[] }` triés par `albumDate` décroissante puis titre.
 - **Erreurs** : `404 not_found`.
-- **Règles** : seuls les albums `is_published = true` et leurs médias publics sont exposés. Les objets proviennent de `bagad-public/albums/{albumId}/`. Les légendes et l'ordre sont requis (F6) ; les colonnes `caption`, `sortOrder`, `albumDate` sont **absentes du schéma actuel** et doivent être ajoutées par migration (voir §13).
+- **Règles** : seuls les albums `is_published = true` et leurs médias publics sont exposés. Les objets proviennent de `bagad-public/albums/{albumId}/`. Les légendes et l'ordre sont requis ; les colonnes `caption`, `sortOrder`, `albumDate` sont **absentes du schéma actuel** et doivent être ajoutées par migration (voir §13).
+- **Alignement audit (A-10) :** Page implémentée (galerie publique depuis albums publiés + objets R2 publics) **OU** route retirée temporairement (404 + lien nav retiré) — arbitrage client requis (`docs/questions.md` Q12 2026-11-30).
 
 ### 6.5 `GET /[lang=lang]/contact` (load) et `POST /[lang=lang]/contact?/submit`
 
@@ -662,14 +660,16 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
   - Resend envoie à l'adresse `CONTACT_EMAIL` (attendu : `bagadpenhars@gmail.com`).
   - L'accusé de réception n'est envoyé à l'expéditeur **qu'après** succès de l'envoi à l'association. En cas d'échec de l'envoi principal, aucun accusé de succès n'est envoyé.
   - Aucune pièce jointe. L'adresse de réception et la clé Resend ne sont jamais exposées au navigateur.
+  - **Alignement audit (A-35) :** Limite applicative corps formulaire (ex. 500 Ko) ; refus précoce `413`.
   - **Q-2026-11-06-05** est déjà tranchée sur le destinataire et l'accusé ; le choix action vs endpoint est un choix de contrat (action `submit`, cohérent avec le reste du site).
 
-### 6.6 `GET /sitemap.xml`, `GET /robots.txt`
+### 6.6 `GET /sitemap.xml`, `GET /robots.txt` — A-19
 
 - **État** : `sitemap.xml/+server.ts` existe (réponse vide) ; `robots.txt` statique à vérifier.
 - **Garde** : publique.
 - **Succès** : XML pour le sitemap ; texte pour `robots.txt`.
-- **Règles** : le sitemap ne contient que les pages publiques et les contenus publiés, avec les variantes de langue. `robots.txt` exclut `/dashboard`, `/auth` et `/api`. `robots.txt` ne remplace jamais un guard.
+- **Règles** : le sitemap ne contient que les pages publiques et les contenus publiés, avec les variantes de langue (`fr`, `en`, `br`). URLs canoniques production. `robots.txt` exclut `/dashboard`, `/auth` et `/api`. `robots.txt` ne remplace jamais un guard.
+- **Alignement audit (A-19) :** Sitemap génère URLs publiques réelles + articles publiés + albums publiés ; `hreflang` par langue ; `lastmod` depuis `updated_at` / `published_at`.
 
 ### 6.7 `GET /[lang=lang]/bagad`, `/formation`, `/partenaires`
 
@@ -684,11 +684,7 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 
 Toutes les routes de cette section exigent `requireAuth(locals)` : session valide, `account_status = 'active'`, rôle non nul.
 
-> **Chargement ciblé (2026-11-25).** Les `load` décrits en §7.1 à §7.6 sont
-> **remplacés** par §7.11 : un load par page, un DTO par page, plus d'instantané.
-> Les **actions** et **endpoints** de mutation conservent leur entrée ; leur
-> retour suit §7.12. Les gardes, la transaction `withUserContext` et le RLS de
-> §2.7 et §12.8 restent inchangés.
+> **Chargement ciblé (2026-11-25).** Les `load` décrits en §7.1 à §7.6 sont **remplacés** par §7.11 : un load par page, un DTO par page, plus d'instantané. Les **actions** et **endpoints** de mutation conservent leur entrée ; leur retour suit §7.12. Les gardes, la transaction `withUserContext` et le RLS de §2.7 et §12.8 restent inchangés.
 
 ### 7.1 `GET /dashboard` (load)
 
@@ -713,6 +709,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
   - Après annulation ou clôture, la réponse reste lisible mais aucune écriture n'est acceptée.
   - Un membre ne peut répondre qu'aux événements qu'il voit : `public`, `interne`, ou `pupitre` ciblé sur l'un de ses pupitres.
   - `is_poll` ne change pas l'API : un sondage est un événement avec `isPoll = true` et les mêmes réponses `present`/`absent`.
+  - **Alignement audit (A-11, A-22) :** Verrouillage basé sur `parisToday()` / `app.today_paris()` calculé **à chaque décision**, jamais constante `TODAY` figée.
   - **Dépendances** : étape 15 (`cancelled_at`, Q-2026-11-08-05) et étape 11 (transaction RLS, Q-2026-11-08-01).
 
 ### 7.3 `GET /dashboard/trombinoscope` (load)
@@ -762,7 +759,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
   - `bureauPositionId` est réservé à l'administration — **À CONFIRMER** (§13), car le brief le qualifie de titre honorifique sans droit.
   - Le schéma actuel `profileSchema` (`fullName`, `phone`) doit être remplacé par les champs ci-dessus.
 
-### 7.7 `POST /api/member/upload` — `kind = "avatar"` (mise à jour du 2026-11-18)
+### 7.7 `POST /api/member/upload` — `kind = "avatar"` (mise à jour 2026-11-18, alignée audit A-04)
 
 - **État** : à créer par l'**étape 49** (second temps de Q-2026-11-17-03, après branchement de R2). L'étape 43 ne livre aucun écran et n'ouvre pas cet endpoint : `profiles.avatar_url` reste `null` jusque-là.
 - **Garde** : `requireAuth` + `requireOwnProfile` + `canChangeAvatar` (identité issue de la session, jamais du `FormData`).
@@ -787,7 +784,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 - **Erreurs** : `400 validation_error` (mots de passe différents, longueur), `401 invalid_credentials`.
 - **Règles** : vérification du mot de passe actuel via Better Auth ; le changement invalide les autres sessions si Better Auth le permet. Aucun mot de passe n'est journalisé.
 
-### 7.9 `POST /dashboard/profil?/requestDeletion`
+### 7.9 `POST /dashboard/profil?/requestDeletion` — A-06
 
 - **État** : à créer.
 - **Garde** : `requireAuth` + `requireOwnProfile`.
@@ -795,8 +792,9 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 - **Succès** : `200 { success: true, data: { requestId: string, status: 'pending' } }`.
 - **Erreurs** : `400 validation_error`, `409 conflict` (demande déjà en cours).
 - **Règles** : la demande passe **immédiatement** `account_status` à `suspended` et crée une ligne `account_deletion_requests`. L'administrateur traite la demande : suppression des données personnelles, de l'avatar et des affectations de pupitre, anonymisation des réponses conservées (`event_responses.profile_id = NULL`), clôture et notification. Aucune purge automatique irréversible (Q-2026-11-08-08).
+- **Alignement audit (A-06) :** Parcours complet implémenté (demande → suspension immédiate → traitement admin → anonymisation réponses → clôture).
 
-### 7.10 `POST /api/member/action` — action `profile.avatar.remove` (mise à jour du 2026-11-18)
+### 7.10 `POST /api/member/action` — action `profile.avatar.remove` (mise à jour 2026-11-18)
 
 - **État** : à créer par l'**étape 49**, en même temps que §7.7.
 - **Garde** : `requireAuth` + `requireOwnProfile` + `canChangeAvatar`.
@@ -817,29 +815,15 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 - **Erreurs** : `403 forbidden_own_profile`, `403 account_suspended`, `404 not_found` si aucune photo n'est déposée.
 - **Règles** : supprime l'objet `private/profiles/{profileId}/avatar.{ext}` de `R2_PRIVATE`, remet `profiles.avatar_url` à `NULL`, libère le quota et réaffiche le portrait illustré `avatar` (1–12), qui n'est **pas** modifié. L'action `profile.avatar` (palette 1–12) reste inchangée et demeure la seule commande de changement de portrait illustré.
 
-### 7.11 Chargement ciblé par page — remplace l'instantané (2026-11-25)
+### 7.11 Chargement ciblé par page — remplace l'instantané (2026-11-25, aligné audit D-01, D-02, D-03)
 
-**Principe.** `buildMemberSnapshot` est supprimé. Le layout ne charge que le
-**socle** ; chaque page charge **sa** lecture, dans sa propre transaction RLS.
+**Principe.** `buildMemberSnapshot` est supprimé. Le layout ne charge que le **socle** ; chaque page charge **sa** lecture, dans sa propre transaction RLS.
 
-- **Enveloppes** : layout → `{ memberShell: MemberShell }` ; page →
-  `{ memberPage: { section, data } }` (§3.1).
-- **Garde commune à toutes les lignes** : `requireAuth(locals)` — session,
-  `account_status = 'active'`, rôle non nul ; `pending` → `/auth/pending`,
-  `suspended` → `/auth/login?error=suspended` ; base absente → `503`.
-  La fonction de lecture **relit** rôle et statut dans la transaction.
-- **Transaction** : `withUserContext(locals.db, profileId, (tx) => fn(tx, profileId, …))`,
-  `app.profile_id` seul contexte (Q-A9). **Aucun cache Hyperdrive.**
-- **Erreurs standard** (non répétées ci-dessous) : `303` redirection (session,
-  statut), `503 database_unavailable`, `403 insufficient_role`,
-  `404 not_found` (ressource invisible ou inexistante — ne pas révéler son
-  existence).
-- **Aucune de ces réponses ne contient** : `email`/`phone`/`address`/`role`/
-  `accountStatus` d'un autre profil, `authUserId`, un identifiant de session.
-  **Deux exceptions, explicites** : `AdminMembersPageData` (gestion des membres,
-  rôles `secretaire`/`admin`, e-mail et statut nécessaires à l'activation) et
-  `isChef` d'un autre profil, uniquement dans `getPupitrePage` et
-  `listAdminMembersPage` (§10.5 du plan, §13 point 21).
+- **Enveloppes** : layout → `{ memberShell: MemberShell }` ; page → `{ memberPage: { section, data } }` (§3.1).
+- **Garde commune à toutes les lignes** : `requireAuth(locals)` — session, `account_status = 'active'`, rôle non nul ; `pending` → `/auth/pending`, `suspended` → `/auth/login?error=suspended` ; base absente → `503`. La fonction de lecture **relit** rôle et statut dans la transaction.
+- **Transaction** : `withUserContext(locals.db, profileId, (tx) => fn(tx, profileId, …))`, `app.profile_id` seul contexte (Q-A9). **Aucun cache Hyperdrive.**
+- **Erreurs standard** (non répétées ci-dessous) : `303` redirection (session, statut), `503 database_unavailable`, `403 insufficient_role`, `404 not_found` (ressource invisible ou inexistante — ne pas révéler son existence).
+- **Aucune de ces réponses ne contient** : `email`/`phone`/`address`/`role`/`accountStatus` d'un autre profil, `authUserId`, un identifiant de session. **Deux exceptions, explicites** : `AdminMembersPageData` (gestion des membres, rôles `secretaire`/`admin`, e-mail et statut nécessaires à l'activation) et `isChef` d'un autre profil, uniquement dans `getPupitrePage` et `listAdminMembersPage` (§10.5 du plan, §13 point 21).
 
 | Load (`+*.server.ts`)                                         | Fonction (§11.1)                              | `memberPage.section` et `data`                                | Rôle minimum                              | Erreurs spécifiques                       |
 | ------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------- |
@@ -862,7 +846,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 | `GET /dashboard/admin`                                        | `getAdminOverviewPage`                        | `adminOverview` : `AdminOverviewPageData`                     | `secretaire`                              | `403`                                     |
 | `GET /dashboard/admin/membres`                                | `listAdminMembersPage`                        | `adminMembers` : `AdminMembersPageData`                       | `secretaire`                              | `403`                                     |
 | `GET /dashboard/admin/invitations`                            | `listInvitationsPage`                         | `invitations` : `InvitationsPageData`                         | `secretaire`                              | `403`                                     |
-| `GET /dashboard/admin/articles` et `.../new`, `.../[id]/edit` | `listArticlesPage`                            | `articles` : `ArticlesPageData`                               | `secretaire`                              | `403` ; `404` édition d'un article absent |
+| `GET /dashboard/admin/articles` et `.../new`, `.../[id]/edit` | `listArticlesPage` / `getArticleFormPage`     | `articles` : `ArticlesPageData` / `articleForm` : `ArticleFormPageData` | `secretaire`                              | `403` ; `404` édition d'un article absent |
 | `GET /dashboard/admin/notifications`                          | `listNotificationsPage`                       | `notifications` : `NotificationsPageData` (avec `recipients`) | `secretaire`                              | `403`                                     |
 | `GET /dashboard/admin/media`                                  | `listMediaPage`                               | `media` : `MediaPageData`                                     | `secretaire`                              | `403`                                     |
 | `GET /dashboard/admin/settings`                               | `getSettingsPage`                             | `settings` : `SettingsPageData`                               | `admin`                                   | `403`                                     |
@@ -870,43 +854,24 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 
 **Règles de page :**
 
-- **Agenda / détail** : `event` et `profiles` respectent §12.1 et §12.2. La
-  liste nominative (`responses` avec `profileId` d'autrui) n'est incluse que
-  pour la secrétaire/admin, ou pour un chef sur un événement **mono-pupitre de
-  son pupitre** (Q-A3).
-- **Annuaire** : `DirectoryProfile` uniquement (§12.3) ; tri `lastName` puis
-  `firstName`. Aucune valeur fabriquée (`null` explicite, jamais `''`).
-- **Pupitre** : `getPupitrePage` vérifie que `pupitreId` appartient aux pupitres
-  dirigés (ou que l'acteur est secrétaire/admin) avant toute lecture.
-- **Notifications** : `readBy` = `[profileId]` si lue, `[]` sinon. `recipients`
-  n'est présent que pour `secretaire`/`admin` (et pour un chef, limité à ses
-  pupitres).
-- **Articles** : `contentMarkdown` n'est renvoyé que par cette page.
-- **Sécurité / permissions** : aucun chargement supplémentaire ; le socle
-  contient le profil et le rôle nécessaires.
+- **Agenda / détail** : `event` et `profiles` respectent §12.1 et §12.2. La liste nominative (`responses` avec `profileId` d'autrui) n'est incluse que pour la secrétaire/admin, ou pour un chef sur un événement **mono-pupitre de son pupitre** (Q-A3).
+- **Annuaire** : `DirectoryProfile` uniquement (§12.3) ; tri `lastName` puis `firstName`. Aucune valeur fabriquée (`null` explicite, jamais `''`).
+- **Pupitre** : `getPupitrePage` vérifie que `pupitreId` appartient aux pupitres dirigés (ou que l'acteur est secrétaire/admin) avant toute lecture.
+- **Notifications** : `readBy` = `[profileId]` si lue, `[]` sinon. `recipients` n'est présent que pour `secretaire`/`admin` (et pour un chef, limité à ses pupitres).
+- **Articles** : `contentMarkdown` n'est renvoyé que par cette page. **Création/édition** : section `articleForm` avec `ArticleFormPageData` (audit A-03).
+- **Sécurité / permissions** : aucun chargement supplémentaire ; le socle contient le profil et le rôle nécessaires.
+- **Alignement audit (D-03) :** `AdminOverviewPageData` fournit **tous** les compteurs affichés par le tableau de bord admin (`membersCount`, `pendingInvitationsCount`, `publishedArticlesCount`, `draftArticlesCount`, `unreadCount`, `storageUsedBytes`) — pas de sections manquantes. `NotificationsPageData` pour admin **inclut** `recipients` et `pupitres` (R-009, R-010).
 
-### 7.12 `POST /api/member/action` — retours de mutation sans instantané (2026-11-25)
+### 7.12 `POST /api/member/action` — retours de mutation sans instantané (2026-11-25, aligné audit R-013/I-029)
 
-- **État** : remplace la forme « `snapshot` + `result` » de toutes les actions
-  de l'espace adhérents. Les **noms** d'action et leurs entrées (`payload`) sont
-  inchangés ; seul le retour change.
-- **Garde** : `requireAuth` + vérification de rôle **par commande**
-  (`runMemberCommand`), transaction `withUserContext`.
+- **État** : remplace la forme « `snapshot` + `result` » de toutes les actions de l'espace adhérents. Les **noms** d'action et leurs entrées (`payload`) sont inchangés ; seul le retour change.
+- **Garde** : `requireAuth` + vérification de rôle **par commande** (`runMemberCommand`), transaction `withUserContext`.
 - **Entrée** : `{ action: string, payload?: unknown }` (inchangée).
-- **Succès** : `200 { success: true, data: CommandResult }` — voir §3.1.
-  Le client ne fait **aucune** hypothèse sur `data` : il revalide la page
-  courante (`invalidateAll()`) et le load ciblé renvoie l'état à jour.
-  `data` sert au message et à la navigation (ex. `kind: 'deleted'`).
-- **Erreurs** : `400 invalid_payload`, `401 unauthenticated`, `403 insufficient_role`
-  / `not_chef_of_pupitre` / `account_suspended`, `404 not_found`,
-  `409 conflict` / `rsvp_locked` / `event_cancelled`, `413 file_too_large`,
-  `415 unsupported_type`, `507 quota_exceeded`, `502 email_failed`.
+- **Succès** : `200 { success: true, data: CommandResult }` — voir §3.1. Le client ne fait **aucune** hypothèse sur `data` : il revalide la page courante (`invalidateAll()`) et le load ciblé renvoie l'état à jour. `data` sert au message et à la navigation (ex. `kind: 'deleted'`).
+- **Erreurs** : **Enveloppe imposée par l'audit** — `400 { success: false, error: { code, message, status, fields? } }` (et codes correspondants : `invalid_payload`, `unauthenticated`, `insufficient_role` / `not_chef_of_pupitre` / `account_suspended`, `not_found`, `conflict` / `rsvp_locked` / `event_cancelled`, `file_too_large`, `unsupported_type`, `quota_exceeded`, `email_failed`, `payload_too_large`). Le handler **ne doit pas** renvoyer un objet plat `{ message, code }`. Le consommateur (`store.svelte.ts` `request()`) doit lire `body.error.code` / `body.error.message`.
 - **Rôle minimum** : dépend de la commande (inchangé, §4).
-- **Suppression** : `GET /api/member` (instantané complet) est **supprimé**.
-  Aucune route ne renvoie plus `MemberSnapshot`.
-- **Interdit** : reconstruire l'instantané après une mutation ; une commande ne
-  déclenche **aucune** lecture globale (`profiles`, `event_responses`,
-  `profile_pupitres` sans filtre).
+- **Suppression** : `GET /api/member` (instantané complet) est **supprimé**. Aucune route ne renvoie plus `MemberSnapshot`.
+- **Interdit** : reconstruire l'instantané après une mutation ; une commande ne déclenche **aucune** lecture globale (`profiles`, `event_responses`, `profile_pupitres` sans filtre).
 
 ---
 
@@ -950,6 +915,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 - **Succès** : `200 { success: true, data: { sent: number, logIds: string[] } }`.
 - **Erreurs** : `403 not_chef_of_pupitre`, `502 email_failed` (si canal e-mail), `429 rate_limited`.
 - **Règles** : audience résolue côté serveur depuis `profile_pupitres` ; le chef ne peut cibler que les pupitres dont `is_chef = true`. Aucun identifiant de destinataire soumis par le navigateur.
+- **Alignement audit (A-05, A-14, §12.5) :** Envoi OneSignal **réel** (fetch REST, clé serveur) ; journal `notification_log` rempli **après** résultat OneSignal ; pas de simulation.
 
 ---
 
@@ -961,7 +927,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 
 - **Garde** : `requireRole(locals, 'secretaire')`.
 - **Succès** : `{ counts: { members: number; pendingInvitations: number; upcomingEvents: number }; storage: StorageUsage }`.
-- **Règles** : aucune donnée nominative au-delà de ce que la page affiche.
+- **Règles** : aucune donnée nominative au-delà de ce que la page affiche. **Alignement audit (R-010) :** DTO `AdminOverviewPageData` fournit **tous** les compteurs affichés (membres, invitations en attente, articles publiés/brouillons, notifications non lues, stockage) — pas de lecture de sections manquantes.
 
 ### 9.2 Agenda — `GET /dashboard/admin/agenda`, `POST .../agenda/new?/create`, `POST .../agenda?/update|cancel|delete`
 
@@ -986,7 +952,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
   - L'annulation ne supprime aucune réponse ; elle les passe en lecture seule. **Dépendance : Q-2026-11-08-05** (`cancelled_at`).
   - Le schéma actuel `agendaSchema` (`date: datetime`, `location`) est **obsolète** : la date doit être `YYYY-MM-DD` et `location` n'existe pas dans `events`. À remplacer.
 
-### 9.3 Articles — `GET /dashboard/admin/articles`, `POST .../articles/new?/create`, `POST .../articles/[id]/edit?/update`, `POST .../articles?/publish|unpublish|delete`
+### 9.3 Articles — `GET /dashboard/admin/articles`, `POST .../articles/new?/create`, `POST .../articles/[id]/edit?/update`, `POST .../articles?/publish|unpublish|delete` — A-03
 
 - **Garde** : `requireRole(locals, 'secretaire')`.
 - **Entrée `create` / `update`** : `title: string`, `slug: string`, `content: string` (Markdown), `isPublished?: boolean`.
@@ -998,6 +964,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Succès `delete`** : `200 { success: true, data: { articleId: string } }`.
 - **Erreurs** : `400 validation_error`, `409 conflict` (slug déjà pris), `404 not_found`.
 - **Règles** : contenu Markdown conservé ; prévisualisation avant publication ; le public ne lit que `is_published = true` ; `published_at` est renseigné à la première publication.
+- **Alignement audit (A-03) :** Loaders création (`/new`) et édition (`/[id]/edit`) renvoient section `articleForm` avec `ArticleFormPageData { article: MemberArticle | null }` — pas `eventForm` / `getEventForEdit`.
 
 ### 9.4 Médias et quota — `GET /dashboard/admin/media`, `POST .../media?/upload|delete`
 
@@ -1027,20 +994,20 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
   - Seul l'admin change un rôle applicatif ; secrétaire et admin peuvent modifier les pupitres.
   - Toute action est journalisée dans `activity_log` sans secret.
 
-### 9.6 Invitations — `GET /dashboard/admin/invitations`, `POST .../invitations?/invite|resend|revoke`
+### 9.6 Invitations — `GET /dashboard/admin/invitations`, `POST .../invitations?/invite|resend|revoke` — A-33, D-05
 
 - **Garde** : `requireRole(locals, 'secretaire')`.
 - **Entrée (load)** : `status?`, `page?`, `pageSize?`.
 - **Succès (load)** : `PaginatedResponse<InvitationSummary>`.
-- **Entrée `invite`** : voir §5.5.
+- **Entrée `invite`** : voir §5.5 (TTL **1 heure**).
 - **Entrée `resend`** : `invitationId: string`.
 - **Entrée `revoke`** : `invitationId: string`.
 - **Succès `resend`** : `200 { success: true, data: { invitationId: string; expiresAt: string } }`.
 - **Succès `revoke`** : `200 { success: true, data: { invitationId: string; status: 'revoked' } }`.
 - **Erreurs** : `404 not_found`, `409 conflict` (invitation déjà acceptée), `502 email_failed`.
-- **Règles** : un renvoi crée un nouveau jeton expirant après **1 heure** (Q-2026-11-17-02) et invalide l'ancien, sans créer un second compte Auth. La révocation supprime ou invalide l'invitation — **À CONFIRMER** : le schéma `invitations` n'a pas de colonne `revoked_at` (§13). **Dépendance : Q-2026-11-08-06.**
+- **Règles** : un renvoi crée un nouveau jeton expirant après **1 heure** et invalide l'ancien, sans créer un second compte Auth. La révocation supprime ou invalide l'invitation — **À CONFIRMER** : le schéma `invitations` n'a pas de colonne `revoked_at` (§13). **Dépendance : Q-2026-11-08-06.**
 
-### 9.7 Notifications — `GET /dashboard/admin/notifications`, `POST .../notifications?/send`
+### 9.7 Notifications — `GET /dashboard/admin/notifications`, `POST .../notifications?/send` — A-05, A-14
 
 - **Garde** : `requireRole(locals, 'secretaire')` ; l'audience globale est réservée à l'admin.
 - **Entrée (load)** : `page?`, `pageSize?`.
@@ -1048,7 +1015,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Entrée `send`** : `title: string`, `body: string`, `audience: 'all' | 'pupitres'`, `pupitreIds?: string[]`.
 - **Succès** : `200 { success: true, data: { sent: number; logIds: string[] } }`.
 - **Erreurs** : `403 insufficient_role` (audience globale par un non-admin), `400 validation_error`, `429 rate_limited`.
-- **Règles** : voir §12.5. La secrétaire peut cibler plusieurs pupitres ; l'admin peut cibler tous ; le chef utilise §8.5. Le navigateur ne fournit jamais la liste des destinataires.
+- **Règles** : voir §12.5. La secrétaire peut cibler plusieurs pupitres ; l'admin peut cibler tous ; le chef utilise §8.5. Le navigateur ne fournit jamais la liste des destinataires. **Envoi OneSignal réel** (fetch REST, clé serveur) ; journal rempli après résultat ; **pas de simulation**. `recipients` et `pupitres` présents dans `NotificationsPageData` pour les rôles émetteurs (R-009).
 
 ### 9.8 `GET /dashboard/admin/permissions` et `GET /dashboard/admin/settings`
 
@@ -1060,7 +1027,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 
 ---
 
-## 10. Fichiers et stockage
+## 10. Fichiers et stockage — A-04, A-12, D-08, I-027, R-012
 
 ### 10.1 `GET /api/files/[...key]`
 
@@ -1074,7 +1041,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Règles** :
   - Aucun objet privé n'a d'URL publique permanente.
   - `Cache-Control: private, no-store` pour les objets privés ; cache public autorisé pour `public/...`.
-  - **Q-2026-11-08-04** : la cible est un service par endpoint après guard, sans URL signée ; les noms de bindings cibles sont `R2_PUBLIC` / `R2_PRIVATE`.
+  - **Alignement audit (A-12, D-08, Q-2026-11-30-01) :** Les noms de bindings cibles sont **`R2_PUBLIC` / `R2_PRIVATE`** (conformes au code `blobs.ts`, `files.ts`). `wrangler.jsonc` (production/git) déclare ces bindings **sans R2 activé** ; `wrangler.local.jsonc` (local/test) déclare les **mêmes bindings actifs**. Le code lit ces noms exacts.
   - Clés canoniques : `private/profiles/{profileId}/avatar.{ext}`, `private/documents/{documentId}/{uuid}.pdf`, `public/albums/{albumId}/{uuid}.{ext}`, `private/albums/{albumId}/{uuid}.{ext}`.
   - `docs/media.md` utilise aussi `public/events/{eventId}/...` ; cette variante est une **contradiction documentaire** (E13) à harmoniser, pas une seconde convention.
 
@@ -1092,7 +1059,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Garde** : `requireRole(locals, 'admin')`.
 - **Entrée** : aucune.
 - **Succès** : `{ storage: StorageUsage; corrected: boolean }`.
-- **Erreurs** : `429 rate_limited`, `502 email_failed` n'est pas applicable ; `500 internal_error`.
+- **Erreurs** : `429 rate_limited`, `500 internal_error`.
 - **Règles** : réconciliation R2 ↔ Neon, écart > 1 % corrigé, `last_sync_at` mis à jour.
 
 ---
@@ -1118,30 +1085,24 @@ Ces fonctions ne sont pas des endpoints HTTP ; elles fixent l'interface entre mo
 | `updateOwnProfile`        | `(profileId, updates) => Promise<Profile>`                               | Champs limités à `first_name`, `last_name`, `phone`, `address`, `musician_level`.                                                                                                                                                                                                                                                                                                                                                                               |
 | `activateProfile`         | `(profileId) => Promise<Profile>`                                        | Vérifie `email_confirmed` en amont.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `suspendProfile`          | `(profileId) => Promise<Profile>`                                        | Conserve les données.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `createInvitation`        | `(data) => Promise<Invitation>`                                          | Jeton empreinté, TTL 1 h.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `createInvitation`        | `(data) => Promise<Invitation>`                                          | Jeton empreinté, TTL **1 heure** (A-33, D-05).                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `validateInvitation`      | `(token, email) => Promise<Invitation \| null>`                          | Refuse expiré, consommé, adresse non concordante.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `markInvitationAccepted`  | `(invitationId) => Promise<Invitation>`                                  | Renseigne `accepted_at`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `uploadObject`            | `(bindings, bucket, key, body, mimeType) => Promise<R2ObjectMetadata>`   | Bucket `public` ou `private`.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `uploadObject`            | `(bindings, bucket, key, body, mimeType) => Promise<R2ObjectMetadata>`   | Bucket `public` ou `private`. Bindings `R2_PUBLIC` / `R2_PRIVATE`.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `getObject`               | `(bindings, bucket, key) => Promise<{ body, mimeType } \| null>`         | Lecture après guard.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `deleteObject`            | `(bindings, bucket, key) => Promise<void>`                               | Suppression R2.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `sendPushNotification`    | `({ playerIds, title, message, url? }) => Promise<unknown>`              | **Ne doit pas être appelée avec des `playerIds` fournis par le navigateur** ; l'audience est résolue côté serveur.                                                                                                                                                                                                                                                                                                                                              |
+| `sendPushNotification`    | `({ playerIds, title, message, url? }) => Promise<unknown>`              | **Ne doit pas être appelée avec des `playerIds` fournis par le navigateur** ; l'audience est résolue côté serveur via `resolveAudience`. **Envoi réel OneSignal** (fetch REST, clé serveur). Journal `notification_log` rempli **après** résultat. **A-05, A-14, §12.5**.                                                                                                                                                                                                 |
 | `resolveAudience`         | `(role, actorPupitreIds, requestedPupitreIds) => string[]`               | Admin = global ; secrétaire = plusieurs ; chef = ses pupitres ; membre = refusé.                                                                                                                                                                                                                                                                                                                                                                                |
-| `sendEmail`               | `({ to, subject, html, text? }) => Promise<ResendResult>`                | Clé Resend serveur uniquement.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `sendInvitationEmail`     | `(to, invitationLink) => Promise<ResendResult>`                          | Lien 1 h.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `sendPasswordResetEmail`  | `(to, resetLink) => Promise<ResendResult>`                               | Lien Better Auth.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `sendEmail`               | `({ to, subject, html, text? }) => Promise<ResendResult>`                | Clé Resend serveur uniquement. **Noms échappés HTML** (A-15).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `sendInvitationEmail`     | `(to, invitationLink) => Promise<ResendResult>`                          | Lien **1 heure** (A-33). URL canonique `BETTER_AUTH_URL` (A-16).                                                                                                                                                                                                                                                                                                                                                                                                |
+| `sendPasswordResetEmail`  | `(to, resetLink) => Promise<ResendResult>`                               | Lien Better Auth. URL canonique.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sendContactConfirmation` | `(to) => Promise<ResendResult>`                                          | Après succès de l'envoi principal.                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-### 11.1 Fonctions de lecture ciblée (2026-11-25)
+### 11.1 Fonctions de lecture ciblée (2026-11-25, alignées audit D-01, D-02, D-03)
 
-Toutes ces fonctions reçoivent `tx` (transaction ouverte par `withUserContext`),
-`profileId` (issu de `locals.profile`, jamais du client) et n'importent jamais
-`db`. Chacune **relit** `profiles.role` et `profiles.account_status` dans `tx`
-avant de répondre. Elles remplacent `buildMemberSnapshot`, **supprimé**.
+Toutes ces fonctions reçoivent `tx` (transaction ouverte par `withUserContext`), `profileId` (issu de `locals.profile`, jamais du client) et n'importent jamais `db`. Chacune **relit** `profiles.role` et `profiles.account_status` dans `tx` avant de répondre. Elles remplacent `buildMemberSnapshot`, **supprimé**.
 
-Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
-(ressource invisible) ou lèvent `MemberQueryError(code)` avec
-`PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `INSUFFICIENT_ROLE`,
-`NOT_CHEF_OF_PUPITRE`. Le `+*.server.ts` traduit en `403`/`404`.
+Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null` (ressource invisible) ou lèvent `MemberQueryError(code)` avec `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `INSUFFICIENT_ROLE`, `NOT_CHEF_OF_PUPITRE`. Le `+*.server.ts` traduit en `403`/`404`.
 
 #### getMemberShell
 
@@ -1163,7 +1124,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/overview.ts`
 - **Paramètres** : `(tx, profileId: string)`
-- **Retour** : `OverviewPageData` — 10 prochains événements visibles (`MemberEventPageItem`), 3 dernières notifications (`readBy` = soi), nombre de documents
+- **Retour** : `OverviewPageData` — 10 prochains événements visibles (`MemberEventPageItem`), **filtrés `event_date >= app.today_paris()` AVANT `LIMIT 10`** (A-08), 3 dernières notifications (`readBy` = soi), nombre de documents **toujours chargé** (A-25)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`
 - **Rôle minimum** : `member`
 
@@ -1171,7 +1132,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/agenda.ts`
 - **Paramètres** : `(tx, profileId: string, filters?: { from?: string; to?: string })`
-- **Retour** : `AgendaPageData` — événements visibles (RLS), `myResponse`, `responseSummary`
+- **Retour** : `AgendaPageData` — événements visibles (RLS), `myResponse`, `responseSummary` **par événement** (A-02, D-02) ; agrégats via `app.event_response_counts(p_event_id)` (A-13)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`
 - **Rôle minimum** : `member`
 
@@ -1179,7 +1140,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/events.ts`
 - **Paramètres** : `(tx, profileId: string, eventId: string)`
-- **Retour** : `EventDetailPageData | null` — `event`, `profiles` (audience minimale, `DirectoryProfile`), `responses` (ma réponse ; nominatif seulement si §12.2 l'autorise)
+- **Retour** : `EventDetailPageData | null` — `event` (`MemberEventPageItem` avec `myResponse` + `responseSummary`), `profiles` (audience minimale, `DirectoryProfile`), `responses` (ma réponse ; nominatif seulement si §12.2 l'autorise)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE` ; `null` = invisible/inexistant
 - **Rôle minimum** : `member`
 
@@ -1190,6 +1151,14 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 - **Retour** : `EventFormPageData | null`
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `INSUFFICIENT_ROLE`, `NOT_CHEF_OF_PUPITRE`
 - **Rôle minimum** : `chef_pupitre` (événement mono-pupitre de son périmètre) ou `secretaire`/`admin`
+
+#### getArticleFormPage (AJOUT audit A-03)
+
+- **Fichier** : `src/lib/server/member/queries/articles.ts`
+- **Paramètres** : `(tx, profileId: string, articleId?: string)`
+- **Retour** : `ArticleFormPageData | null` — `{ article: MemberArticle | null }`
+- **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `INSUFFICIENT_ROLE`
+- **Rôle minimum** : `secretaire`
 
 #### listDirectoryProfiles
 
@@ -1203,7 +1172,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/pupitre.ts`
 - **Paramètres** : `(tx, profileId: string, input: { pupitreId: string; section: 'overview' | 'members' | 'documents' | 'notifications' })`
-- **Retour** : `PupitrePageData` — une seule section renseignée ; `members` typés `PupitreMember` (seule projection portant `isChef`, pour l'affichage des chefs)
+- **Retour** : `PupitrePageData` — une seule section renseignée ; `members` typés `PupitreMember` (seule projection portant `isChef`, pour l'affichage des chefs) ; section `notifications` : compteur filtré par `pupitreUuid` via jointure `notification_pupitres` (A-26)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `NOT_CHEF_OF_PUPITRE`
 - **Rôle minimum** : `chef_pupitre` (pupitre dirigé) ; `secretaire`/`admin` pour tout pupitre
 - **Note** : seule fonction, avec `listAdminMembersPage`, qui expose `isChef` d'un autre profil (affichage des chefs, édition) — §13 point 21.
@@ -1220,7 +1189,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/notifications.ts`
 - **Paramètres** : `(tx, profileId: string)`
-- **Retour** : `NotificationsPageData` — `readBy` réduit à `[profileId]`/`[]` ; `recipients`/`pupitres` seulement pour les rôles qui envoient
+- **Retour** : `NotificationsPageData` — `readBy` réduit à `[profileId]`/`[]` ; `recipients`/`pupitres` **seulement pour les rôles qui envoient** (secrétaire/admin/chef) ; boîte personnelle sans dépendance à `member.profiles` global (A-23, D-03)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`
 - **Rôle minimum** : `member`
 
@@ -1276,7 +1245,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 - **Fichier** : `src/lib/server/member/queries/adminOverview.ts`
 - **Paramètres** : `(tx, profileId: string)`
-- **Retour** : `AdminOverviewPageData` — compteurs seulement
+- **Retour** : `AdminOverviewPageData` — **tous** les compteurs affichés par l'écran admin (`membersCount`, `pendingInvitationsCount`, `publishedArticlesCount`, `draftArticlesCount`, `unreadCount`, `storageUsedBytes`)
 - **Erreurs** : `PROFILE_NOT_FOUND`, `ACCOUNT_INACTIVE`, `INSUFFICIENT_ROLE`
 - **Rôle minimum** : `secretaire`
 
@@ -1294,8 +1263,7 @@ Conventions d'erreur : pas d'erreur HTTP ici ; elles renvoient `null`
 
 ### 12.1 Visibilité et gestion des événements
 
-La **visibilité** détermine qui peut consulter et à qui répondre. Elle ne donne
-pas, à elle seule, un droit de modification ou de suppression.
+La **visibilité** détermine qui peut consulter et à qui répondre. Elle ne donne pas, à elle seule, un droit de modification ou de suppression.
 
 | `visibility` | Visiteur anonyme | Membre actif                                     |
 | ------------ | ---------------- | ------------------------------------------------ |
@@ -1305,43 +1273,24 @@ pas, à elle seule, un droit de modification ou de suppression.
 
 Les droits de gestion sont indépendants de cette matrice de lecture :
 
-- **Chef de pupitre :** peut gérer un événement ciblant exactement un seul
-  pupitre dont il est chef, quel que soit le créateur. Il ne peut gérer ni un
-  événement multi-pupitres ni un événement global (aucun pupitre). Le droit
-  découle exclusivement de `profile_pupitres.is_chef` ; il n'existe aucun
-  droit lié à `created_by`. La perte du statut de chef retire ce droit
-  (**Q-A1**, 2026-11-20).
-- **Création par un chef :** exactement un pupitre qu'il dirige et
-  `visibility = 'interne'`. Il ne peut créer ni événement `public`, ni
-  événement `pupitre`, ni événement multi-pupitres ou global (**Q-A2**).
-- **Modification par un chef :** il ne peut changer ni la visibilité, ni le
-  pupitre ciblé, ni `created_by`, ni `is_poll`. Il ne peut pas élargir la
-  portée d'un événement ou le déplacer hors de son périmètre. Les événements
-  historiques `pupitre` créés par des chefs restent soumis à la question
-  ouverte 1 de `docs/questions.md` ; ne pas créer d'exception non validée.
-- **Suppression par un chef :** autorisée pour un événement mono-pupitre de
-  l'un de ses pupitres ; multi-pupitres et global sont réservés à la secrétaire
-  et à l'admin (**Q-A4**). La suppression entraîne la suppression en cascade
-  des réponses associées, conformément à la décision M03 du 2026-11-21.
-- **Secrétaire et admin :** gestion de tous les événements, y compris
-  multi-pupitres et globaux. Ils peuvent créer avec `public`, `interne` ou
-  `pupitre`, et cibler zéro à N pupitres ; zéro pupitre signifie global.
-- **Membre :** aucune action de création, modification, annulation ou
-  suppression.
-- La création passe par la fonction SQL atomique
-  `app.create_event(..., p_pupitre_ids uuid[])` ; aucun rôle applicatif ne
-  contourne cette fonction par une insertion directe dans `events`.
-- `event_type` (`sortie`, `concert`, `fest-noz`, `festival`,
-  `concours`, `gala`, `repetition`, `reunion`, `repas`) est indépendant
-  de `visibility`.
+- **Chef de pupitre :** peut gérer un événement ciblant exactement un seul pupitre dont il est chef, quel que soit le créateur. Il ne peut gérer ni un événement multi-pupitres ni un événement global (aucun pupitre). Le droit découle exclusivement de `profile_pupitres.is_chef` ; il n'existe aucun droit lié à `created_by`. La perte du statut de chef retire ce droit (**Q-A1**, 2026-11-20).
+- **Création par un chef :** exactement un pupitre qu'il dirige et `visibility = 'interne'`. Il ne peut créer ni événement `public`, ni événement `pupitre`, ni événement multi-pupitres ou global (**Q-A2**).
+- **Modification par un chef :** il ne peut changer ni la visibilité, ni le pupitre ciblé, ni `created_by`, ni `is_poll`. Il ne peut pas élargir la portée d'un événement ou le déplacer hors de son périmètre. Les événements historiques `pupitre` créés par des chefs restent soumis à la question ouverte 1 de `docs/questions.md` ; ne pas créer d'exception non validée.
+- **Suppression par un chef :** autorisée pour un événement mono-pupitre de l'un de ses pupitres ; multi-pupitres et global sont réservés à la secrétaire et à l'admin (**Q-A4**). La suppression entraîne la suppression en cascade des réponses associées, conformément à la décision M03 du 2026-11-21. **Question ouverte (SEC-RLS-M03, Q4 2026-11-20) :** accepter la perte irréversible ou la borner (interdire suppression événements passés / exiger événements sans réponses / remplacer par `cancelled_at`).
+- **Secrétaire et admin :** gestion de tous les événements, y compris multi-pupitres et globaux. Ils peuvent créer avec `public`, `interne` ou `pupitre`, et cibler zéro à N pupitres ; zéro pupitre signifie global.
+- **Membre :** aucune action de création, modification, annulation ou suppression.
+- La création passe par la fonction SQL atomique `app.create_event(..., p_pupitre_ids uuid[])` ; aucun rôle applicatif ne contourne cette fonction par une insertion directe dans `events`.
+- `event_type` (`sortie`, `concert`, `fest-noz`, `festival`, `concours`, `gala`, `repetition`, `reunion`, `repas`) est indépendant de `visibility`.
 - Les événements n'ont pas d'heure et ne sont pas récurrents en V1.
+
+> **Divergence source produit (D-04) :** `docs/brief.md` §2 bis = `pupitre` pour création chef ; décisions Q-A1/Q-A2 + ce contrat = `interne` + 1 pupitre. **Arbitrage client requis** (`docs/questions.md` Q1 2026-11-30).
 
 ### 12.2 RSVP
 
 - Statuts autorisés : `present`, `absent`. Aucune autre valeur.
 - Une seule réponse par couple (`event_id`, `profile_id`), contrainte d'unicité.
 - L'identité du répondant vient de la session ; `profileId` n'est jamais un paramètre client.
-- Modifiable pendant la date de l'événement, jusqu'à **23 h 59 min 59 s** `Europe/Paris` ; verrouillée à **00 h 00** le lendemain.
+- Modifiable pendant la date de l'événement, jusqu'à **23 h 59 min 59 s** `Europe/Paris` ; verrouillée à **00 h 00** le lendemain. **Calculé via `parisToday()` / `app.today_paris()` à chaque décision** (A-11, A-22).
 - Jamais retirable par le membre ; pas d'historique, seule la dernière réponse est conservée.
 - Après annulation (`cancelled_at` renseigné) ou clôture (date dépassée), lecture seule ; aucune suppression.
 - La suspension du compte ne supprime pas les réponses ; la suppression du compte les anonymise (`profile_id = NULL`).
@@ -1351,6 +1300,7 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
   - **chef de pupitre** : **uniquement** les événements ciblant **exactement un** pupitre qu'il dirige. Un chef dont **un** pupitre participe à un événement **multi-pupitres**, ou un événement **global sans pupitre**, **ne voit pas** la liste nominative ;
   - **membre** : jamais celle des autres ; il lit **sa propre** réponse et les **agrégats** (`responseSummary`, `isPoll`).
     La règle est appliquée **en base** (policies de `event_responses`) **et** côté serveur — un masquage d'interface ne vaut pas protection. Les agrégats restent lisibles selon §12.1.
+- **Alignement audit (A-13) :** Agrégats calculés via `app.event_response_counts(p_event_id)` (fonction SQL existante), jamais par agrégation directe `event_responses` soumise au RLS.
 
 ### 12.3 Trombinoscope
 
@@ -1363,124 +1313,58 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
 - Photo : `bagad-private/profiles/{profileId}/avatar.{ext}`, servie après guard ; seul le propriétaire peut la remplacer, admin inclus. Tant que `avatar_url` est vide — état livré, Q-2026-11-17-03 premier temps, puis après `profile.avatar.remove` — le portrait illustré `avatar` est affiché.
 - Tri : `lastName`, puis `firstName`.
 
-### 12.4 R2, fichiers et quota
+### 12.4 R2, fichiers et quota — A-04, A-12, A-18, D-08
 
 - Buckets : `bagad-public` (objets explicitement publiés) et `bagad-private` (profils, documents, albums privés).
 - Quota **global** : 8 Go pour les deux buckets additionnés ; alerte à 7 Go ; blocage des nouveaux uploads à 8 Go.
 - Table `storage_usage` : `public_bytes`, `private_bytes`, `reserved_bytes`, `quota_bytes`, `alert_threshold_bytes`, `block_threshold_bytes`, `last_sync_at`, `updated_at` (colonnes `bigint`). **Q-2026-11-08-02**.
+- **Singleton imposé (A-18) :** clé constante (`'00000000-0000-0000-0000-000000000001'::uuid`) + contrainte `CHECK` — migration additive `0010` avant activation upload.
 - Réservation avant upload, confirmation après, libération en cas d'échec ; mises à jour atomiques ou reproduites côté serveur.
-- **Préalable obligatoire (audit du 2026-11-20, P7)** : les fonctions de quota ne sont **pas** encore en base. Aucun upload ne se branche avant que `app.reserve_storage_bytes`, `app.finalize_storage_upload` et `app.release_storage_bytes` existent (migration `0007_storage_quota_functions`). Vérification du seuil **dans la transaction** de réservation, jamais par une lecture préalable séparée.
-- Images : JPG/JPEG/PNG/WebP ≤ 15 Mo, ≤ 6000 × 6000, sortie affichée WebP ≤ 2000 × 2000 qualité 82, métadonnées supprimées ; variantes 400 × 400 (qualité 75, `cover`) et 2000 × 2000 (qualité 82, `contain`). Les variantes sont produites **à la diffusion** par Cloudflare Image Resizing : l'original est stocké tel quel, aucune conversion serveur (`sharp` est interdit sur Workers, Q-2026-11-08-03).
-- OGG ≤ 30 Mo ; PDF ≤ 20 Mo ; vidéo refusée.
-- Contrôle du type MIME **et** des magic numbers (JPEG `ffd8ff`, PNG `89504e47`, WebP `52494646`).
-- Aucun objet privé accessible par URL publique permanente ; service par `/api/files/...` après guard. **Q-2026-11-08-04**.
+- **Bindings R2 (A-12, D-08, Q-2026-11-30-01) :** `R2_PUBLIC` / `R2_PRIVATE` (noms attendus par le code). `wrangler.jsonc` (production/git) = bindings déclarés **sans R2 activé** ; `wrangler.local.jsonc` (local/test) = mêmes bindings **actifs**. Parcours R2 testables en local/test, indisponibles en production jusqu'à activation R2 sur le compte Cloudflare — **point de contrôle client**.
 
-### 12.5 OneSignal
+### 12.5 Notifications OneSignal — A-05, A-14
 
-- Clé REST strictement serveur ; jamais dans le bundle client, les logs ou les exemples.
-- Audiences :
-  - `admin` : globale (tous les membres actifs avec push activé).
-  - `secretaire` : plusieurs pupitres, tous autorisés.
-  - `chef_pupitre` : uniquement les pupitres dont `is_chef = true`.
-  - `member` : aucun envoi.
-- Le serveur résout les destinataires depuis `profiles` / `profile_pupitres` ; il n'accepte **jamais** un `playerId`, `externalId` ou une liste de destinataires soumis par le navigateur.
-- Préférences respectées : `events_enabled` pour les nouveaux événements, `reminders_enabled` pour les rappels, `no_response_reminder_enabled` pour le rappel sans réponse.
-- Audiences d'un événement : `public` et `interne` → tous les membres actifs ; `pupitre` → membres des pupitres ciblés. Un sondage suit la même règle.
-- Chaque envoi est journalisé dans `notification_log` (`type`, `title`, `content`, `sent_at`, `status`).
-- **Q-2026-11-08-07** : la V1 doit trancher entre notification à la création et rappel J-3 (ou les deux). Le contrat décrit les deux chemins derrière des préférences distinctes, sans supposer la cadence.
-
-### 12.6 Contact
-
-- Turnstile vérifié côté serveur avant tout envoi.
-- Resend envoie à `CONTACT_EMAIL` (attendu `bagadpenhars@gmail.com`).
-- Accusé de réception à l'expéditeur uniquement après succès de l'envoi principal.
-- Aucune pièce jointe ; adresse de réception et clé API jamais exposées.
-- Limitation de débit recommandée (`rate_limited`) pour éviter le spam.
-
-### 12.7 Articles et albums
-
-- Articles : `title`, `slug` unique, `content` Markdown, `is_published`, `published_at`, `author_id`, plus les colonnes nullables `category`, `image_url`, `image_alt` (Q-2026-11-17-04, option A du 2026-11-18, migration additive).
-- Un brouillon n'est jamais rendu publiquement ni récupérable par un appel direct.
-- Une catégorie ou une image vide n'est jamais affichée sur le site public ; aucune valeur par défaut n'est inventée.
-- Prévisualisation réservée aux rôles autorisés (secrétaire, admin).
-- Albums : `title`, `description`, `is_published`, `album_date` (à ajouter), photos avec `caption` et `sort_order` (à ajouter).
-- Publication et suppression réservées à la secrétaire et à l'admin.
-- Médias publics dans `bagad-public/albums/{albumId}/` ; médias non publics dans `bagad-private/`.
-
-### 12.8 Contexte RLS et source de vérité des droits
-
-- Le contexte de session PostgreSQL est **`app.profile_id`**, posé par `withUserContext` (`set_config('app.profile_id', ..., true)`) dans la transaction courante. **`app.current_user_id` et `app.user_id` ne sont pas des réglages valides** : aucune nouvelle policy, aucun nouveau code ne doit les lire (**Q-A9**, audit du 2026-11-20).
-- Le rôle métier n'est pas transmis par un réglage dédié : il se lit depuis `profiles.role` par `app.profile_id`.
-- **Aucun droit ne dérive du créateur d'une ligne.** Les droits de gestion d'un événement découlent du **pupitre** ; les présences nominatives également.
-- Les policies RLS et les gardes serveur appliquent **la même règle** ; une divergence est un défaut bloquant, pas un détail d'implémentation. Toute nouvelle table métier arrive **avec** ses policies.
-- La création d'événement passe par une **fonction SQL atomique**, sans endpoint HTTP dédié : le contrat HTTP (§9.2) reste **inchangé**.
+- **Envoi exclusivement côté serveur** via `fetch` vers l'API REST OneSignal (clé REST serveur uniquement).
+- Audience résolue par `resolveAudience` (rôle + pupitres dirigés) — **jamais** de `playerIds` fournis par le navigateur.
+- `push_subscriptions` : enregistrement/suppression `playerId` côté client → serveur (guard) ; table `push_subscriptions` (schéma existant).
+- Journal `notification_log` : ligne créée **après** résultat OneSignal (`sent` / `failed` + détails erreur).
+- Préférences `notification_preferences` respectées à l'envoi.
+- Politique destinataires : membre ordinaire ne voit que « vous êtes destinataire » (booléen) ; liste UUID réservée à l'émetteur (secrétaire/chef/admin) via fonction SECURITY DEFINER (A-14).
 
 ---
 
-## 13. Points « À CONFIRMER » et dépendances
+## 13. Points À CONFIRMER / divergences documentaires
 
-| #   | Point                                                                                                                       | Pourquoi                                                                                                                                                                                                                                                                                                                                                                                        | Renvoi                                                  |
-| --- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1   | **Driver transactionnel** `neon-http` vs `neon-serverless` + `Pool`                                                         | `set_config(..., true)` exige la même transaction que les requêtes ; `neon-http` ne le permet pas. Le contrat cible `withUserContext`, mais le choix du driver n'est pas tranché.                                                                                                                                                                                                               | **Q-2026-11-08-01**                                     |
-| 2   | **Modèle `storage_usage`** global vs par bucket, colonnes `bigint` et seuils                                                | `docs/database.md` et `docs/media.md` divergent ; le schéma actuel est en `integer`.                                                                                                                                                                                                                                                                                                            | **Q-2026-11-08-02**                                     |
-| 3   | **Pipeline images** Cloudflare Images vs R2 + variantes                                                                     | Les URL `imagedelivery.net/{hash}/{r2_key}` ne servent pas une clé R2 ; le contrat expose `thumbnailUrl` / `fullUrl` sans figer le fournisseur.                                                                                                                                                                                                                                                 | **Q-2026-11-08-03**                                     |
-| 4   | **Noms des bindings R2**                                                                                                    | Trois noms coexistent (`R2_BUCKET`, `R2_BUCKET_PUBLIC/PRIVATE`, `bagad_public/private`). Le contrat cible `R2_PUBLIC` / `R2_PRIVATE`.                                                                                                                                                                                                                                                           | **Q-2026-11-08-04**                                     |
-| 5   | **État annulé** `cancelled_at`                                                                                              | Le schéma `events` n'a ni statut ni date d'annulation ; le contrat expose `state: 'annule'` et `cancelledAt`.                                                                                                                                                                                                                                                                                   | **Q-2026-11-08-05**                                     |
-| 6   | **Création du compte à l'invitation**                                                                                       | Better Auth ne crée pas d'utilisateur sans plugin admin ou flux d'inscription ; le parcours §5.5/§5.6 en dépend.                                                                                                                                                                                                                                                                                | **Q-2026-11-08-06**                                     |
-| 7   | **Cadence des notifications** création vs J-3                                                                               | `docs/Spec.md` §4.6 et `docs/event.md` décrivent deux mécanismes ; le contrat expose les deux préférences sans trancher.                                                                                                                                                                                                                                                                        | **Q-2026-11-08-07**                                     |
-| 8   | **Durées de conservation et purge**                                                                                         | Aucune durée validée pour réponses, `activity_log`, messages de contact, invitations expirées ; aucune purge automatique.                                                                                                                                                                                                                                                                       | **Q-2026-11-08-08**                                     |
-| 9   | **Dossiers historiques Supabase/Netlify**                                                                                   | Le déplacement ou la suppression exige l'accord du client ; sans impact direct sur l'API.                                                                                                                                                                                                                                                                                                       | **Q-2026-11-08-09**                                     |
-| 10  | **Couleurs et icônes PWA**                                                                                                  | Le manifest et les icônes ne sont pas finalisés ; sans impact sur l'API, mais bloque la PWA.                                                                                                                                                                                                                                                                                                    | **Q-2026-11-07-02**                                     |
-| 11  | **Route canonique d'invitation** : `/auth/invitation?/invite` (existant) vs `/dashboard/admin/invitations?/invite` (cible)  | Doublon de route ; le contrat choisit l'administration, l'implémentation existante est sous `auth/`.                                                                                                                                                                                                                                                                                            | À confirmer par l'équipe (pas une question client)      |
-| 12  | **Route du trombinoscope** : `/dashboard/trombinoscope` (à créer) vs `/dashboard/membres` vs `/dashboard/pupitre/membres`   | Aucune route dédiée n'existe ; le contrat propose `/dashboard/trombinoscope`.                                                                                                                                                                                                                                                                                                                   | À confirmer par l'équipe                                |
-| 13  | **Action RSVP sur l'agenda public**                                                                                         | L'action `?/rsvp` existe sur `/[lang]/agenda`, qui doit être en lecture seule (F4). Le contrat la déplace vers `/dashboard/agenda?/rsvp`.                                                                                                                                                                                                                                                       | Écart à corriger (F4, F16, F17)                         |
-| 14  | **Contact : action `submit` vs endpoint `/api/contact`**                                                                    | Le document parle d'« endpoint SvelteKit » ; le contrat choisit une action `submit` pour le progressive enhancement.                                                                                                                                                                                                                                                                            | Choix de contrat, à valider frontend/backend            |
-| 15  | **`/dashboard/admin/permissions` vs `/dashboard/admin/settings`**                                                           | La route `permissions` porte un `settingsSchema` (`siteName`, `supportEmail`) ; `settings` n'a pas de load. Les deux pages se recoupent.                                                                                                                                                                                                                                                        | À confirmer par l'équipe                                |
-| 16  | **`bureauPositionId` modifiable par le membre**                                                                             | `docs/Spec.md` §4.3 dit « hors rôle et pupitres » ; le titre du bureau est honorifique et validé par le bureau. Le contrat le réserve à l'administration.                                                                                                                                                                                                                                       | À confirmer (règle absente)                             |
-| 17  | **Révocation d'invitation**                                                                                                 | Le schéma `invitations` n'a pas de `revoked_at` ; faut-il supprimer la ligne ou ajouter une colonne ?                                                                                                                                                                                                                                                                                           | À confirmer (migration)                                 |
-| 18  | **Colonnes d'album manquantes**                                                                                             | `albums.album_date`, `media.caption`, `media.sort_order` sont requis par F6 mais absents du schéma Drizzle.                                                                                                                                                                                                                                                                                     | Migration à prévoir (étape 25)                          |
-| 19  | **Visibilité nominative des réponses**                                                                                      | **Tranché le 2026-11-20 (Q-A3)** : chef = événements mono-pupitre de son pupitre uniquement ; multi-pupitres et globaux = secrétaire/admin ; membre = sa propre réponse et les agrégats. Appliqué en base **et** côté serveur (§12.2).                                                                                                                                                          | **Q-A3** (audit RLS)                                    |
-| 20  | **`GET /api/storage/usage` et `POST /api/sync-storage`**                                                                    | `docs/media.md` mentionne une route de synchronisation ; le load `/dashboard/admin/media` peut suffire.                                                                                                                                                                                                                                                                                         | À confirmer par l'équipe                                |
-| 21  | **`isChef` d'un autre profil** — projection de page, affichage des chefs et édition                                         | §12.3 / Q-A5 déclarent `isChef` strictement interne, et interdisent `/dashboard/pupitre/membres`, où l'écran affiche pourtant les chefs (`activeChefs`). Le retrait serait une **modification d'interface**, hors du chantier 2026-11-25. Le contrat retient : projection **uniquement** par `getPupitrePage` et `listAdminMembersPage`, jamais dans l'annuaire, l'agenda ou les notifications. | **Q-2026-11-25-01** (client)                            |
-| 22  | **Droits d'écriture sur `tests/**`** et tests vides (`tests/i18n.test.ts`, `tests/invitation.test.ts`)                      | L'étape 73 prévoit `tests/member-queries.test.ts` ; l'attribution de `tests/**` n'est pas confirmée, et deux fichiers de test sont vides (0 octet).                                                                                                                                                                                                                                             | **Q-2026-11-25-02** et **-03** (Chef)                   |
-| 23  | **Nommage des DTO de page** : `date`/`type`/`status`/`pupitreIds` (code) vs `eventDate`/`eventType`/`state`/`pupitres` (§3) | Les composants lisent les noms du code ; renommer casserait l'interface. Les DTO de page (§3.1) suivent donc le code ; l'idéalisation du §3 reste un objectif documentaire non planifié.                                                                                                                                                                                                        | Choix de contrat, à ne pas rouvrir sans refonte d'écran |
+1. **Route canonique invitation** : §5.5 place l'action sous `/dashboard/admin/invitations?/invite` ; l'implémentation actuelle est sous `auth/invitation`. À trancher.
+2. **Trombinoscope** : §7.3 `dashboard/trombinoscope` vs `dashboard/membres` — une seule route attendue.
+3. **Profil `bureauPositionId`** : §7.6 réservé admin ; brief = titre honorifique sans droit. À confirmer si champ éditable en admin.
+4. **Invitations `revoked_at`** : §9.6 — colonne absente du schéma. À ajouter par migration ou gestion par `status = 'revoked'`.
+5. **Admin `permissions` vs `settings`** : §9.8 — deux pages, schémas divergents. Unifier ou séparer explicitement.
+6. **Chef `pupitre/membres`** : §8.4 — trombinoscope du chef ou vue distincte ? Champs identiques à §7.3.
+7. **Médias `albumDate` / `caption` / `sortOrder`** : §6.4, §10.1 — colonnes absentes du schéma. Migration additive requise.
+8. **Clés médias** : §10.1 — `public/events/{eventId}/...` dans `docs/media.md` vs `public/albums/{albumId}/...` dans ce contrat. Harmoniser (E13).
+9. **Storage usage endpoint** : §10.2 — dédié ou dans load `/dashboard/admin/media` ?
+10. **Sync storage** : §10.3 — optionnel, admin uniquement, ou tâche planifiée ?
+11. **Article `category`/`image_url`/`image_alt`** : §12.7 — migration additive 3 colonnes nullables (Q-2026-11-17-04 option A).
+12. **Visibilité chef** : **D-04** — `brief.md` §2 bis (`pupitre`) vs Q-A1/Q-A2 + contrat (`interne` + 1 pupitre). **Arbitrage client requis** (`docs/questions.md` Q1 2026-11-30).
+13. **TTL invitation** : **A-33, D-05** — brief 1 h vs implémentation 7 j. **Arbitrage client requis** (`docs/questions.md` Q2 2026-11-30).
+14. **Périmètre V1 uploads/OneSignal/suppression** : **A-04, A-05, A-06** — brief obligatoire vs code simulé. **Arbitrage client requis** (`docs/questions.md` Q3 2026-11-30).
+15. **Déploiement V1 avec/sans R2 production** : **A-12, D-08, Q-2026-11-30-01** — `wrangler.local.jsonc` local/test avec R2 ; `wrangler.jsonc` git/production sans R2 activé. **Arbitrage client requis** (`docs/questions.md` Q4 2026-11-30).
+16. **Contrainte unique chef/pupitre** : **A-17** — nettoyage doublons + index unique partiel. **Arbitrage client requis** (`docs/questions.md` Q5 2026-11-30).
+17. **Singleton `storage_usage`** : **A-18** — clé constante + contrainte. **Arbitrage client requis** (`docs/questions.md` Q6 2026-11-30).
+18. **Suppression événement chef + cascade** : **SEC-RLS-M03, Q4 2026-11-20** — perte irréversible vs restriction. **Arbitrage client requis** (`docs/questions.md` Q7 2026-11-30).
+19. **Événements `pupitre` existants modifiables** : **Q1 2026-11-20** — 4 événements sur `test`. **Arbitrage client requis** (`docs/questions.md` Q8 2026-11-30).
+20. **`can_view_event` branche `created_by`** : **Q2 2026-11-20** — conserver vs aligner. **Arbitrage client requis** (`docs/questions.md` Q9 2026-11-30).
+21. **Chef multi-pupitres + événement multi-pupitres** : **Q3 2026-11-20** — statu quo vs autoriser N. **Arbitrage client requis** (`docs/questions.md` Q10 2026-11-30).
+22. **Source données publiques** : **A-09** — Neon seulement vs statique provisoire. **Arbitrage client requis** (`docs/questions.md` Q11 2026-11-30).
+23. **Page `/media` vide** : **A-10** — implémenter vs retirer. **Arbitrage client requis** (`docs/questions.md` Q12 2026-11-30).
+24. **TLS `rejectUnauthorized`** : **A-07** — `true` local + documenter Hyperdrive. **Arbitrage client requis** (`docs/questions.md` Q13 2026-11-30).
+25. **Clôture RSVP `TODAY` figé** : **A-22** — `parisToday()` à chaque appel + fonction SQL. **Arbitrage client requis** (`docs/questions.md` Q14 2026-11-30).
+26. **Limite corps JSON/form** : **A-35** — 1 Mo JSON / 500 Ko form. **Arbitrage client requis** (`docs/questions.md` Q15 2026-11-30).
+27. **Origine invitation `url.origin`** : **A-16** — `BETTER_AUTH_URL` canonique. **Arbitrage client requis** (`docs/questions.md` Q16 2026-11-30).
+28. **Échappement HTML noms e-mails** : **A-15** — `escapeHtml` systématique. **Arbitrage client requis** (`docs/questions.md` Q17 2026-11-30).
+29. **`isChef` dans RLS `profile_pupitres_select`** : **SEC-RLS-F06** — fonction SECURITY DEFINER + restreindre policy. **Arbitrage client requis** (`docs/questions.md` Q18 2026-11-30).
 
 ---
 
-## 14. Traçabilité vers les besoins
-
-| Besoin                                    | Endpoints / actions concernés |
-| ----------------------------------------- | ----------------------------- |
-| F4 — agenda public en lecture seule       | §6.2, §7.2                    |
-| F5 — actualités                           | §6.3, §9.3                    |
-| F6 — albums photo                         | §6.4, §9.4                    |
-| F8 — contact                              | §6.5                          |
-| F9 — SEO                                  | §6.6                          |
-| F10 — i18n                                | §6, §6.6                      |
-| F13 — connexion / mot de passe            | §5.2 à §5.4                   |
-| F14 — invitations                         | §5.5, §5.6, §9.6              |
-| F15 — profil                              | §7.6, §7.7                    |
-| F16 — agenda privé                        | §7.2                          |
-| F17 — RSVP                                | §7.2, §12.2                   |
-| F18 — sondages                            | §7.2, §12.2                   |
-| F19 — trombinoscope                       | §7.3, §12.3                   |
-| F20 — documents                           | §7.4, §8.1 à §8.3, §10.1      |
-| F21 — préférences de notifications        | §7.5                          |
-| F22 — suppression de compte               | §7.9                          |
-| F23 / F24 — PWA et installation           | hors API (étape 30)           |
-| F25 / F26 / F27 — rôles et administration | §4, §9                        |
-| F28 — membre                              | §7                            |
-| F29 — types et visibilités                | §9.2, §12.1                   |
-| F30 — OneSignal                           | §8.5, §9.7, §12.5             |
-| F31 — journalisation                      | §5.5, §9.5, §9.6              |
-| F32 — guards + RLS                        | §2.7, §4, §11                 |
-| T2 — migrations                           | §3, §13 (colonnes manquantes) |
-| T3 — Better Auth                          | §5.1, §5.2                    |
-| T5 / T6 — RLS et cache                    | §11 (`withUserContext`)       |
-| T7 — R2                                   | §7.7, §8.2, §9.4, §10         |
-| T8 — quota                                | §9.4, §10.2, §12.4            |
-| T9 — formats et tailles                   | §7.7, §8.2, §9.4, §12.4       |
-| T10 — Resend / Turnstile                  | §5.4, §5.5, §6.5, §12.6       |
-| T11 — OneSignal serveur                   | §8.5, §9.7, §12.5             |
-| T12 — service worker                      | hors API (étape 30)           |
-| T16 — runes                               | hors API (interface)          |
+*Fin du contrat — `equipe/CONTRAT_API.md`*

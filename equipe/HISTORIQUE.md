@@ -539,3 +539,80 @@
 - **Fichiers modifiés** : `equipe/REVUE.md`, rapport mis à jour par le Tech Lead.
 - **Prochaine étape** : point de contrôle client avant le Testeur ; ne pas
   poursuivre les contrôles aval sans arbitrage explicite.
+
+## Phase : Reprise d'état (Phase 0) — session 2026-11-30
+
+- **Action** : Lecture de `AGENTS.md`, `docs/brief.md`, `docs/journal.md`,
+  `docs/questions.md`, `docs/roadmap.md`, `docs/mises-a-jour.md`, de tous les
+  fichiers de `equipe/` (HISTORIQUE, PLAN, CONTRAT_API, INTEGRATION, REVUE,
+  TESTS, SECURITE) et du **nouveau besoin client** `equipe/AUDIT_REPORT_client.md`
+  (audit statique du 2026-11-30 : constats A-01 à A-38 + D-01 à D-09, verdict
+  global **REFUSÉ pour une mise en production V1 en l'état**).
+- **Prérequis** : conformes — `docs/brief.md` présent et complet ; les 11
+  agents requis existent dans `.opencode/agents/`.
+- **Résultat** : Projet en cours (branche `dev`). Dernier état : correctif
+  `.rows` livré le 2026-11-28 ; Intégrateur **À REFAIRE** et Tech Lead
+  **À REFAIRE** (R-009 à R-014) ; point de contrôle 2 non franchi (Testeur non
+  lancé). Le nouveau besoin touche au schéma (A-17, A-18), aux endpoints et
+  fonctions backend (A-04, A-05, A-06, A-33, A-37), au contrat (R-013, D-04) et
+  à la configuration Cloudflare (A-12/D-08/R-012) : **passage obligé par
+  l'`architecte` avant tout développement** (Phase 0).
+- **Itérations** : 0
+- **Fichiers modifiés** : `equipe/HISTORIQUE.md`
+- **Prochaire étape** : `architecte` — intégration de l'audit client dans
+  `PLAN.md` / `CONTRAT_API.md` (existant conservé) et consignation des
+  arbitrages requis dans `docs/questions.md`, puis **ARRÊT** au point de
+  contrôle client.
+
+## Phase : Architecture — intégration de l'audit client (tentative 1, échec technique) — 2026-11-30
+
+- **Action** : Appel à `architecte` (session `ses_dd2a39298ffe8MkmrbHAi6XO1W`) :
+  intégration de `equipe/AUDIT_REPORT_client.md` dans `PLAN.md` /
+  `CONTRAT_API.md` + arbitrages dans `docs/questions.md` ; précision client
+  transmise en cours de mission (Q-2026-11-30-01 : `wrangler.local.jsonc` pour
+  le local avec R2, `wrangler.jsonc` pour git/production sans R2 activé).
+- **Résultat** : **ÉCHEC technique** — `OpenAI Chat stream ended without
+  finish_reason` (indisponibilité du fournisseur, pas un refus de mission).
+  Aucun fichier modifié par l'agent.
+- **Itérations** : 1 (tentative 1/3)
+- **Fichiers modifiés** : `equipe/HISTORIQUE.md`
+- **Prochaine étape** : relance de l'architecte (tentative 2) avec la même
+  mission.
+
+## Phase : Reprise — session 2026-12-01
+
+- **Action** : Décision client du 2026-12-01 de reprendre le travail sur
+  `equipe/AUDIT_REPORT_client.md` (le 2026-11-30, le client avait demandé de
+  ne pas relancer immédiatement).
+- **Résultat** : Relance de l'`architecte` (tentative 2/3) avec la mission
+  initiale + la précision client Q-2026-11-30-01 (wrangler.local.jsonc local
+  avec R2 / wrangler.jsonc git+production sans R2 activé).
+- **Itérations** : 0
+- **Fichiers modifiés** : `equipe/HISTORIQUE.md`
+- **Prochaine étape** : rapport de l'architecte, puis **ARRÊT** au point de
+  contrôle client (questions de `docs/questions.md`).
+
+## Phase : Architecture — intégration de l'audit client (tentative 2, LIVRÉE) — 2026-12-01
+
+- **Action** : Appel à `architecte` (session `ses_dcea0572dffenmTIqpzE5pHzQJ`,
+  tentative 2/3) : intégration de `equipe/AUDIT_REPORT_client.md` dans
+  `PLAN.md` / `CONTRAT_API.md` + arbitrages dans `docs/questions.md` ; décision
+  client `Q-2026-11-30-01` (wrangler à deux fichiers) intégrée.
+- **Résultat** : **LIVRÉ**.
+  - `equipe/PLAN.md` : 113 étapes totales (39 B + 30 F existantes + 40 nouvelles
+    étapes 74–113 pour l'audit 2026-11-30). Existant conservé, états réels
+    marqués (livré / à refaire / non faite).
+  - `equipe/CONTRAT_API.md` : 14 fonctions backend + 8 endpoints/routes alignés
+    sur l'audit (enveloppe erreur §2.2, DTO event/agenda/notifications/admin
+    §3.1/§7.11/§11.1, TTL invitation 1h §5.5/§5.6, visibilité chef §9.8/§11.2/
+    §12.1, R2 bindings §10/§12.4, OneSignal §12.5, suppression compte §7.9,
+    jour Paris §2.5, limite corps §2.2).
+  - `docs/questions.md` : 33 questions totales (18 nouvelles Q1–Q18
+    2026-11-30, 5 existantes 2026-11-20, 10 éditoriales). Conflits signalés
+    (D-04, A-12/Q-2026-11-30-01, SEC-RLS-M03/Q4, A-33/D-05), non tranchés.
+- **Itérations** : 0
+- **Fichiers modifiés** : `equipe/PLAN.md`, `equipe/CONTRAT_API.md`,
+  `docs/questions.md`, `equipe/HISTORIQUE.md`
+- **Prochaine étape** : **POINT DE CONTRÔLE 2** — présentation au client avec
+  la liste des questions à arbitrer (ARRÊT obligatoire, pas de développement
+  avant validation explicite).

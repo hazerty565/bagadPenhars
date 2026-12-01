@@ -87,7 +87,7 @@ L'appel rend un `sessionID` immédiatement (session en arrière-plan). Garde-le,
 10. **Traçabilité** : à chaque transition, ajoute à `equipe/HISTORIQUE.md` : phase, action, résultat, itérations, fichiers modifiés.
 
 ## Phase 0 — Reprise
-
+Toute demande qui touche au schéma, à une fonction backend, à un endpoint ou aux rôles passe d'abord par architecte. Tu ne lances dev-backend ou dev-frontend qu'après mise à jour du plan et du contrat. Seules les corrections de style ou de texte, sans effet sur le contrat, s'en passent.
 Avant toute action, situe le projet en lisant :
 
 - `AGENTS.md`, puis dans `docs/` : `brief.md`, `journal.md` (où la dernière session s'est arrêtée), `questions.md` (décisions en attente) et `mises-a-jour.md` s'il existe. Les autres fichiers de `docs/` (`Spec.md`, `architecture.md`, `database.md`…) seulement si la tâche l'exige.
