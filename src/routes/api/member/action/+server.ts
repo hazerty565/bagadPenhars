@@ -1,18 +1,8 @@
-import { json } from '@sveltejs/kit';
+﻿import { json } from '@sveltejs/kit';
 import { withUserContext } from '$lib/db';
 import { MemberCommandError, runMemberCommand } from '$lib/server/member/commands';
 import { sendInvitationEmail } from '$lib/server/email';
 import type { RequestHandler } from './$types';
-
-/**
- * Exécution d'une commande de l'espace adhérents.
- *
- * Corps attendu : `{ action: string, payload?: unknown }`. La commande
- * s'exécute dans une transaction RLS (`app.profile_id`) : une erreur annule
- * tout, et le client ne reçoit jamais un état intermédiaire. La réponse
- * contient uniquement le résultat de la commande (`data`), aucun instantané
- * complet n'est plus renvoyé.
- */
 
 interface InvitationOutcome {
 	email?: string;
@@ -23,16 +13,11 @@ function isInvitationOutcome(value: unknown): value is InvitationOutcome {
 	return typeof value === 'object' && value !== null;
 }
 
-function isPgError(error: unknown): error is { code: string } {
-	return typeof error === 'object' && error !== null && 'code' in error;
-}
-
 function statusOf(error: unknown): { status: number; code: string; message: string } {
 	if (error instanceof MemberCommandError) {
 		return { status: error.status, code: error.code, message: error.message };
 	}
-	if (isPgError(error)) {
-		// 42501 : privilège refusé (RLS, fonction d'administration…).
+	if (typeof error === 'object' && error !== null && 'code' in error) {
 		if (error.code === '42501') {
 			return {
 				status: 403,
@@ -40,40 +25,80 @@ function statusOf(error: unknown): { status: number; code: string; message: stri
 				message: 'Action non autorisée par la base de données.'
 			};
 		}
-		// 23505 : violation d'unicité.
 		if (error.code === '23505') {
 			return { status: 409, code: 'conflict', message: 'Cet enregistrement existe déjà.' };
 		}
 	}
-	return {
-		status: 500,
-		code: 'server_error',
-		message: 'L’action n’a pas pu être enregistrée.'
-	};
+	return { status: 500, code: 'server_error', message: 'Erreur.' };
+}
+
+function errorEnvelope(code: string, message: string, status: number): Response {
+	return json({ success: false, error: { code, message, status } }, { status });
+}
+
+async function readJsonLimited(request: Request, maxBytes: number): Promise<unknown> {
+	const contentLength = request.headers.get('content-length');
+	if (contentLength !== null) {
+		const declared = Number.parseInt(contentLength, 10);
+		if (!Number.isFinite(declared) || declared > maxBytes) {
+			throw new Error('payload_too_large');
+		}
+	}
+
+	const body = request.body;
+	if (!body) {
+		throw new Error('invalid_body');
+	}
+
+	const reader = body.getReader();
+	const chunks: Uint8Array[] = [];
+	let received = 0;
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (value) {
+			received += value.length;
+			if (received > maxBytes) {
+				throw new Error('payload_too_large');
+			}
+			chunks.push(value);
+		}
+	}
+
+	const bytes = new Uint8Array(received);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.length;
+	}
+	return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 export const POST: RequestHandler = async ({ locals, request, url }) => {
 	if (!locals.session || !locals.profile) {
-		return json({ message: 'Session requise.', code: 'not_authenticated' }, { status: 401 });
+		return errorEnvelope('not_authenticated', 'Session requise.', 401);
 	}
 	if (locals.profile.account_status !== 'active') {
-		return json({ message: 'Compte inactif.', code: 'account_inactive' }, { status: 403 });
+		return errorEnvelope('account_inactive', 'Compte inactif.', 403);
 	}
 	if (!locals.db) {
-		return json({ message: 'Base de données indisponible.' }, { status: 503 });
+		return errorEnvelope('storage_unavailable', 'Base de données indisponible.', 503);
 	}
 
 	let body: unknown;
 	try {
-		body = await request.json();
-	} catch {
-		return json({ message: 'Requête illisible.', code: 'invalid_body' }, { status: 400 });
+		body = await readJsonLimited(request, 1024 * 1024);
+	} catch (error) {
+		if ((error as Error)?.message === 'payload_too_large') {
+			return errorEnvelope('payload_too_large', 'Corps de requête trop volumineux (max 1 Mo).', 413);
+		}
+		return errorEnvelope('invalid_body', 'Requête illisible.', 400);
 	}
 
 	const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
 	const action = typeof record.action === 'string' ? record.action : '';
 	if (!action) {
-		return json({ message: 'Action manquante.', code: 'invalid_body' }, { status: 400 });
+		return errorEnvelope('invalid_body', 'Action manquante.', 400);
 	}
 
 	const profileId = locals.profile.id;
@@ -93,8 +118,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 			try {
 				await sendInvitationEmail(email, inviteUrl);
 			} catch (error) {
-				// L'invitation reste valable : « Renvoyer » régénère un jeton.
-				console.error('Envoi de l’e-mail d’invitation impossible :', error);
+				console.error("Envoi de l'e-mail d'invitation impossible :", error);
 			}
 		}
 
@@ -102,6 +126,6 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	} catch (error) {
 		const { status, code, message } = statusOf(error);
 		if (status >= 500) console.error(`Commande membre « ${action} » en échec :`, error);
-		return json({ message, code }, { status });
+		return errorEnvelope(code, message, status);
 	}
 };

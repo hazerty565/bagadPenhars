@@ -2,11 +2,11 @@ import { error } from '@sveltejs/kit';
 import { getDict, isLang, type Lang } from '$lib/i18n';
 import { homeGallery } from '$lib/data/site';
 import { PUPITRES } from '$lib/data/pupitres';
-import type { PublicEvent, PublicArticle, PublicPhoto } from '$lib/types';
+import type { PublicEvent, PublicArticle, PublicPhoto, EventState } from '$lib/types';
 import type { PageServerLoad } from './$types';
 import { events as eventsTable } from '$lib/db/schema';
-import { articles } from '$lib/db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
+import { listPublicArticles } from '$lib/server/data/public';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const lang: Lang = isLang(params.lang) ? params.lang : 'fr';
@@ -24,7 +24,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		fullUrl: photo.src
 	}));
 
-	const today = new Date().toISOString().slice(0, 10);
 	const publicEvents = await locals.db
 		.select({
 			id: eventsTable.id,
@@ -34,11 +33,18 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			eventType: eventsTable.event_type,
 			isPoll: eventsTable.is_poll,
 			cancelledAt: eventsTable.cancelled_at,
-			location: eventsTable.location
+			location: eventsTable.location,
+			state: sql<EventState>`
+				case
+					when ${eventsTable.cancelled_at} is not null then 'annule'
+					when ${eventsTable.event_date} < app.today_paris() then 'clos'
+					else 'actif'
+				end
+			`.as('state')
 		})
 		.from(eventsTable)
 		.where(
-			sql`${eventsTable.visibility} = 'public' AND ${eventsTable.cancelled_at} IS NULL AND ${eventsTable.event_date} >= ${today}`
+			sql`${eventsTable.visibility} = 'public' AND ${eventsTable.cancelled_at} IS NULL AND ${eventsTable.event_date} >= app.today_paris()`
 		)
 		.orderBy(eventsTable.event_date)
 		.limit(2);
@@ -50,42 +56,19 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		eventDate: row.eventDate,
 		eventType: row.eventType,
 		isPoll: row.isPoll,
-		state: row.cancelledAt ? 'annule' : 'actif',
+		state: row.state,
 		location: row.location
 	}));
 
-	const publicArticles = await locals.db
-		.select({
-			id: articles.id,
-			title: articles.title,
-			slug: articles.slug,
-			excerpt: articles.excerpt,
-			publishedAt: sql<string>`to_char(COALESCE(${articles.published_at}, ${articles.created_at}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`.as(
-				'publishedAt'
-			),
-			authorFirstName:
-				sql<string>`(SELECT pa.first_name FROM app.public_authors pa WHERE pa.id = ${articles.author_id})`.as(
-					'authorFirstName'
-				),
-			authorLastName:
-				sql<string>`(SELECT pa.last_name FROM app.public_authors pa WHERE pa.id = ${articles.author_id})`.as(
-					'authorLastName'
-				),
-			category: articles.category,
-			imageUrl: articles.image_url,
-			imageAlt: articles.image_alt
-		})
-		.from(articles)
-		.where(eq(articles.is_published, true))
-		.orderBy(sql`${articles.published_at} DESC NULLS LAST`)
-		.limit(3);
+	const publicArticles = await listPublicArticles(locals.db, { lang });
 
 	const latestArticles: PublicArticle[] = publicArticles.map((row) => ({
 		id: row.id,
 		title: row.title,
 		slug: row.slug,
-		excerpt: row.excerpt ?? '',
-		date: row.publishedAt ?? '',
+		excerpt: '',
+		author: row.author,
+		publishedAt: row.publishedAt ?? '',
 		category: row.category ?? null,
 		imageUrl: row.imageUrl ?? null,
 		imageAlt: row.imageAlt ?? null,

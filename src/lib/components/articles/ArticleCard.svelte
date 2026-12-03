@@ -20,7 +20,7 @@
 	const href = $derived(
 		resolve('/(public)/[lang=lang]/articles/[slug]', { lang, slug: article.slug })
 	);
-	const date = $derived(formatArticleDate(article.date, LOCALES[lang]));
+	const date = $derived(formatArticleDate(article.publishedAt, LOCALES[lang]));
 </script>
 
 <article
@@ -28,19 +28,19 @@
 >
 	<a {href} class="flex h-full flex-col">
 		{#if article.imageUrl}
-		<div class="overflow-hidden bg-sable">
-			<img
-				src={article.imageUrl}
-				alt={article.imageAlt ?? article.title}
-				width="960"
-				height="600"
-				loading={eager ? 'eager' : 'lazy'}
-				fetchpriority={eager ? 'high' : 'auto'}
-				decoding="async"
-				class="aspect-[16/10] w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.02]"
-			/>
-		</div>
-	{/if}
+			<div class="overflow-hidden bg-sable">
+				<img
+					src={article.imageUrl}
+					alt={article.imageAlt ?? article.title}
+					width="960"
+					height="600"
+					loading={eager ? 'eager' : 'lazy'}
+					fetchpriority={eager ? 'high' : 'auto'}
+					decoding="async"
+					class="aspect-[16/10] w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.02]"
+				/>
+			</div>
+		{/if}
 
 		<div class="flex flex-1 flex-col p-5 sm:p-6">
 			{#if article.category}
@@ -48,7 +48,7 @@
 					{article.category}
 				</p>
 			{/if}
-			<time datetime={article.date} class="mt-2 text-xs text-ink/50">
+			<time datetime={article.publishedAt} class="mt-2 text-xs text-ink/50">
 				{t.articles.publishedOn}
 				{date}
 			</time>

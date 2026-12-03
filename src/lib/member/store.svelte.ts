@@ -284,7 +284,9 @@ class MemberStore {
 	/** Pupitres pour l'envoi de notifications (clé `pupitres`, section `notifications`). */
 	get notificationPupitres(): Array<{ id: MemberPupitreId; name: string }> {
 		if (!this.page) return [];
-		const data = this.page.memberPage.data as { pupitres?: Array<{ id: string; name: string }> } | undefined;
+		const data = this.page.memberPage.data as
+			| { pupitres?: Array<{ id: string; name: string }> }
+			| undefined;
 		return (data?.pupitres ?? []).map((p) => ({ id: p.id as MemberPupitreId, name: p.name }));
 	}
 
@@ -395,16 +397,16 @@ class MemberStore {
 				body: JSON.stringify({ action, payload })
 			});
 			const body = (await response.json().catch(() => null)) as {
-				message?: string;
-				code?: string;
+				success?: boolean;
+				error?: { code: string; message: string; status: number };
 				data?: T;
 			} | null;
 
 			if (!response.ok) {
 				throw new MemberApiError(
-					body?.message ?? 'L’action n’a pas pu être enregistrée.',
+					body?.error?.message ?? 'L’action n’a pas pu être enregistrée.',
 					response.status,
-					body?.code ?? null
+					body?.error?.code ?? null
 				);
 			}
 

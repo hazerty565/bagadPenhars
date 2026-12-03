@@ -37,13 +37,18 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
- * Formate une date `YYYY-MM-DD` pour l’affichage public.
+ * Formate une date pour l’affichage public.
  *
- * Le fuseau UTC et l’heure de midi évitent tout décalage d’un jour entre le
- * rendu serveur et l’hydratation, quelle que soit la machine.
+ * Accepte un timestamp ISO 8601 complet (contient un `T`) ou une date civile
+ * `YYYY-MM-DD`. Dans ce dernier cas, l’heure de midi UTC évite tout décalage
+ * d’un jour entre le rendu serveur et l’hydratation.
  */
 export function formatArticleDate(value: string, locale: string): string {
-	const date = new Date(`${value}T12:00:00Z`);
+	const date = value.includes('T') ? new Date(value) : new Date(`${value}T12:00:00Z`);
+
+	if (Number.isNaN(date.getTime())) {
+		return '';
+	}
 
 	return new Intl.DateTimeFormat(locale, {
 		day: 'numeric',

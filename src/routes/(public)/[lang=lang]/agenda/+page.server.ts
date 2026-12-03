@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { isLang, type Lang } from '$lib/i18n';
-import type { PublicEvent } from '$lib/types';
+import type { PublicEvent, EventState } from '$lib/types';
 import type { PageServerLoad } from './$types';
 import { events as eventsTable } from '$lib/db/schema';
 import { sql } from 'drizzle-orm';
@@ -12,7 +12,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		throw error(503, 'Base de données indisponible.');
 	}
 
-	const today = new Date().toISOString().slice(0, 10);
 	const publicEvents = await locals.db
 		.select({
 			id: eventsTable.id,
@@ -22,7 +21,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			eventType: eventsTable.event_type,
 			isPoll: eventsTable.is_poll,
 			cancelledAt: eventsTable.cancelled_at,
-			location: eventsTable.location
+			location: eventsTable.location,
+			state: sql<EventState>`
+				case
+					when ${eventsTable.cancelled_at} is not null then 'annule'
+					when ${eventsTable.event_date} < app.today_paris() then 'clos'
+					else 'actif'
+				end
+			`.as('state')
 		})
 		.from(eventsTable)
 		.where(
@@ -37,7 +43,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		eventDate: row.eventDate,
 		eventType: row.eventType,
 		isPoll: row.isPoll,
-		state: row.cancelledAt ? 'annule' : row.eventDate < today ? 'clos' : 'actif',
+		state: row.state,
 		location: row.location
 	}));
 

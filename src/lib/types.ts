@@ -113,15 +113,22 @@ export interface ArticleSection {
 	paragraphs: string[];
 }
 
+/** Auteur public d'un article. */
+export interface PublicAuthor {
+	firstName: string;
+	lastName: string;
+}
+
 export interface PublicArticle {
 	id: string;
 	slug: string;
 	title: string;
 	excerpt: string;
+	author: PublicAuthor;
 	/** `null` = non renseigné : la catégorie n'est pas affichée. */
 	category: string | null;
-	/** Horodatage de publication ISO 8601 UTC (YYYY-MM-DD…). */
-	date: string;
+	/** Horodatage de publication ISO 8601 UTC (YYYY-MM-DDTHH:MM:SSZ). */
+	publishedAt: string;
 	/** `null` = pas d'illustration : aucun bloc image n'est rendu. */
 	imageUrl: string | null;
 	/** `null` = non renseigné. */

@@ -1,4 +1,4 @@
-import { json } from '@sveltejs/kit';
+﻿import { json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { withUserContext } from '$lib/db';
 import { documents, media } from '$lib/db/schema';
@@ -12,28 +12,28 @@ import {
 } from '$lib/server/blobs';
 
 /**
- * Diffusion des objets R2 pour `GET /api/files/[...key]` (étape 40).
+ * Diffusion des objets R2 pour `GET /api/files/[...key]` (Ã©tape 40).
  *
- * Premier segment de la clé = bucket logique (`public` ou `private`), le reste
- * = clé R2 :
+ * Premier segment de la clÃ© = bucket logique (`public` ou `private`), le reste
+ * = clÃ© R2 :
  *
- * - `public/...`  : public, aucun guard, cache public, aucun cookie posé ;
- * - `private/...` : session + compte actif, puis contrôle de visibilité :
- *   - `profiles/{profileId}/avatar.{ext}` : le propriétaire uniquement ;
+ * - `public/...`  : public, aucun guard, cache public, aucun cookie posÃ© ;
+ * - `private/...` : session + compte actif, puis contrÃ´le de visibilitÃ© :
+ *   - `profiles/{profileId}/avatar.{ext}` : le propriÃ©taire uniquement ;
  *   - `documents/{documentId}/{uuid}.pdf` : tout membre actif, sur une ligne
  *     `documents` active ;
- *   - `albums/{albumId}/{uuid}.{ext}` : secrétaire ou administrateur.
+ *   - `albums/{albumId}/{uuid}.{ext}` : secrÃ©taire ou administrateur.
  *
- * Aucun objet privé n'a d'URL publique permanente et **aucune URL signée**
- * n'est produite (décision Q-2026-11-08-04) : la garde est ici, l'objet est
- * ensuite streamé depuis le binding R2 de la requête.
+ * Aucun objet privÃ© n'a d'URL publique permanente et **aucune URL signÃ©e**
+ * n'est produite (dÃ©cision Q-2026-11-08-04) : la garde est ici, l'objet est
+ * ensuite streamÃ© depuis le binding R2 de la requÃªte.
  *
- * Une clé privée inaccessible renvoie 403 quand la règle de rôle ou de
- * propriété est explicite, et 404 ailleurs : on ne révèle jamais l'existence
+ * Une clÃ© privÃ©e inaccessible renvoie 403 quand la rÃ¨gle de rÃ´le ou de
+ * propriÃ©tÃ© est explicite, et 404 ailleurs : on ne rÃ©vÃ¨le jamais l'existence
  * d'un objet auquel l'appelant n'a pas droit.
  *
- * Ce module est réservé au serveur : il est appelé par le fichier de route
- * `src/routes/api/files/[...key]/+server.ts`, qui ne fait que déléguer.
+ * Ce module est rÃ©servÃ© au serveur : il est appelÃ© par le fichier de route
+ * `src/routes/api/files/[...key]/+server.ts`, qui ne fait que dÃ©lÃ©guer.
  */
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -62,7 +62,7 @@ function storageUnavailable(): Response {
 	return errorResponse(503, 'storage_unavailable', 'Stockage indisponible.');
 }
 
-/** Refuse les clés qui sortiraient de l'espace de nommage R2 attendu. */
+/** Refuse les clÃ©s qui sortiraient de l'espace de nommage R2 attendu. */
 function isSafeKey(key: string): boolean {
 	if (key.length === 0 || key.length > 500) return false;
 	if (key.startsWith('/') || key.endsWith('/')) return false;
@@ -87,10 +87,10 @@ function classifyPrivateKey(key: string): PrivateScope {
 }
 
 /**
- * Vérifie qu'une ligne métier autorise la diffusion de la clé privée.
+ * VÃ©rifie qu'une ligne mÃ©tier autorise la diffusion de la clÃ© privÃ©e.
  *
- * La requête passe par `withUserContext` : PostgreSQL applique les politiques
- * RLS du profil connecté, en défense en profondeur du contrôle ci-dessus.
+ * La requÃªte passe par `withUserContext` : PostgreSQL applique les politiques
+ * RLS du profil connectÃ©, en dÃ©fense en profondeur du contrÃ´le ci-dessus.
  */
 async function hasAuthorizedRow(
 	db: NonNullable<App.Locals['db']>,
@@ -150,18 +150,13 @@ async function servePrivate(
 	if (scope.kind === 'unknown') return notFound();
 
 	const profileId = locals.profile!.id;
-	if (scope.kind === 'avatar' && scope.profileId !== profileId) {
-		return errorResponse(
-			403,
-			'forbidden',
-			'Vous ne pouvez consulter que votre propre photo de profil.'
-		);
-	}
+	// Un avatar est lisible par tout membre actif connecté (trombinoscope/annuaire).
+	// Seul le remplacement (upload) est réservé au propriétaire, géré dans la route d'upload.
 	if (scope.kind === 'albumMedia' && !isSecretaire(locals.role)) {
 		return errorResponse(
 			403,
 			'insufficient_role',
-			'Seuls la secrétaire et l’administrateur consultent les médias privés.'
+			'Seuls la secrÃ©taire et lâ€™administrateur consultent les mÃ©dias privÃ©s.'
 		);
 	}
 
@@ -177,10 +172,10 @@ async function servePrivate(
 }
 
 /**
- * Diffuse l'objet R2 désigné par `key` (`public|private/...`).
+ * Diffuse l'objet R2 dÃ©signÃ© par `key` (`public|private/...`).
  *
- * Appelée par `GET /api/files/[...key]` avec `params.key`, `locals` et
- * `platform` de la requête.
+ * AppelÃ©e par `GET /api/files/[...key]` avec `params.key`, `locals` et
+ * `platform` de la requÃªte.
  */
 export async function serveFile(
 	locals: App.Locals,
@@ -204,3 +199,4 @@ export async function serveFile(
 		? servePublic(objectKey, platform)
 		: servePrivate(objectKey, locals, platform);
 }
+

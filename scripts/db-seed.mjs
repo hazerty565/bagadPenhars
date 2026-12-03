@@ -437,6 +437,32 @@ try {
 		);
 	}
 
+
+	for (const [profileId, avatarUrl] of Object.entries({
+		p01: '/api/files/private/profiles/11111111-1111-4111-8111-000000000001/avatar.jpg',
+		p03: '/api/files/private/profiles/33333333-3333-4333-8333-000000000003/avatar.png',
+		p08: null
+	})) {
+		if (avatarUrl) {
+			await client.query(
+				'UPDATE public.profiles SET avatar_url = $1 WHERE id = $2',
+				[avatarUrl, profileUuid(profileId)]
+			);
+		}
+	}
+
+	// Abonnements push OneSignal pour tester les notifications.
+	for (const [profileId, playerId] of Object.entries({
+		p01: 'player_001_admin',
+		p03: 'player_003_chef',
+		p06: 'player_006_member'
+	})) {
+		await client.query(
+			'INSERT INTO public.push_subscriptions (profile_id, onesignal_player_id) VALUES ($1, $2)',
+			[profileUuid(profileId), playerId]
+		);
+	}
+
 	await client.query(
 		`INSERT INTO public.app_settings
 			(id, association_name, contact_email, contact_address, website,

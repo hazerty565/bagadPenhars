@@ -13,7 +13,7 @@
 	const t = $derived(getDict(data.lang));
 	const a = $derived(t.articles);
 	const article = $derived(data.article);
-	const date = $derived(formatArticleDate(article.date, LOCALES[data.lang]));
+	const date = $derived(formatArticleDate(article.publishedAt, LOCALES[data.lang]));
 
 	const allHref = $derived(resolve('/(public)/[lang=lang]/articles', { lang: data.lang }));
 	const origin = $derived(page.url.origin);
@@ -37,7 +37,7 @@
 	{#if article.imageUrl}
 		<meta property="og:image" content={`${origin}${article.imageUrl}`} />
 	{/if}
-	<meta property="article:published_time" content={`${article.date}T12:00:00Z`} />
+	<meta property="article:published_time" content={article.publishedAt} />
 </svelte:head>
 
 <section class="bg-ivoire pb-10 pt-12 sm:pb-12 sm:pt-16">
@@ -63,7 +63,7 @@
 				{article.title}
 			</h1>
 
-			<time datetime={article.date} class="mt-5 block text-sm text-ink/50">
+			<time datetime={article.publishedAt} class="mt-5 block text-sm text-ink/50">
 				{a.publishedOn}
 				{date}
 			</time>
@@ -96,9 +96,7 @@
 			{#if article.content.trim()}
 				<MarkdownView markdown={article.content} />
 			{:else}
-				<p class="mt-4 text-base leading-relaxed text-ink/75">
-					Aucun contenu pour cet article.
-				</p>
+				<p class="mt-4 text-base leading-relaxed text-ink/75">Aucun contenu pour cet article.</p>
 			{/if}
 
 			<div class="mt-12 border-t border-ink/10 pt-6">

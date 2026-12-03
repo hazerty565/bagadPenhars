@@ -28,6 +28,9 @@ import type { AppRole, AccountStatus } from '$lib/auth/roles';
 import { canInviteAndActivate, isAdmin, isSecretaire } from '$lib/auth/roles';
 import { serverEnv } from '$lib/server/env';
 import { sendPushNotification } from '$lib/notifications/server';
+import { deleteObject } from '$lib/server/blobs';
+import { releaseReservation } from '$lib/server/storage';
+import { getR2Bindings } from '$lib/server/r2-ambient';
 import {
 	canCreateEvent,
 	canDeleteDocument,
@@ -1344,8 +1347,35 @@ export async function runMemberCommand(
 				);
 			}
 
-			/* --- Envoi OneSignal + journal --- */
-			let playerIds: string[] = [];
+			/* --- Préférences + envoi OneSignal + journal --- */
+			// Préférences de notification de l'acteur (respect du choix d'opt-in/opt-out)
+			const prefs = await tx
+				.select({
+					globalEnabled: notificationPreferences.global_enabled,
+					eventsEnabled: notificationPreferences.events_enabled,
+					remindersEnabled: notificationPreferences.reminders_enabled,
+					noResponseReminderEnabled: notificationPreferences.no_response_reminder_enabled
+				})
+				.from(notificationPreferences)
+				.where(eq(notificationPreferences.profile_id, actor.id))
+				.limit(1);
+			const preferences = prefs[0];
+			if (preferences && !preferences.globalEnabled) {
+				await tx.insert(notificationLog).values({
+					recipient_profile_id: null,
+					type: 'info',
+					title,
+					content: body,
+					status: 'skipped'
+				});
+				return { id: created.id };
+			}
+
+			// Type de notification cohérent (pas l'audience)
+			const logType =
+				notificationAudience === 'all' ? 'alert' : notificationAudience === 'pupitre' ? 'info' : 'general';
+
+			let playerIds: string[];
 			if (notificationAudience === 'all') {
 				const subs = await tx
 					.select({ playerId: pushSubscriptions.onesignal_player_id })
@@ -1360,7 +1390,6 @@ export async function runMemberCommand(
 					.map((s) => s.playerId)
 					.filter(Boolean);
 			} else {
-				// 'pupitre' : profils liés aux pupitres ciblés
 				const targetSlugs = audienceIds as MemberPupitreId[];
 				const profileRows = await tx
 					.select({ profile_id: profilePupitres.profile_id, pupitre_id: profilePupitres.pupitre_id })
@@ -1382,31 +1411,40 @@ export async function runMemberCommand(
 			}
 
 			let onesignalStatus = 'sent';
-			try {
-				if (playerIds.length > 0) {
-					await sendPushNotification({
-						playerIds,
-						title,
-						message: body,
-						url: '/dashboard/notifications'
-					});
+			if (playerIds.length > 0 && preferences) {
+				const allowed =
+					notificationAudience === 'all'
+						? preferences.eventsEnabled || preferences.remindersEnabled
+						: preferences.eventsEnabled;
+				if (!allowed) {
+					onesignalStatus = 'skipped';
+				} else {
+					try {
+						await sendPushNotification({
+							playerIds,
+							title,
+							message: body,
+							url: '/dashboard/notifications'
+						});
+					} catch {
+						onesignalStatus = 'failed';
+					}
 				}
-			} catch {
-				onesignalStatus = 'failed';
 			}
 
+			// recipient_profile_id renseigné pour un envoi ciblé par profils, null sinon.
+			const recipientProfileId =
+				notificationAudience === 'profiles' && validIds.length > 0 ? validIds[0] : null;
+
 			await tx.insert(notificationLog).values({
-				recipient_profile_id: null,
-				type: notificationAudience,
+				recipient_profile_id: recipientProfileId,
+				type: logType,
 				title,
 				content: body,
 				status: onesignalStatus
 			});
 
-			if (onesignalStatus === 'failed') {
-				fail(502, 'onesignal_failed', 'L’envoi OneSignal a échoué.');
-			}
-
+			// On ne lève PAS fail(502) ici : le rollback annulerait le journal d'échec.
 			return { id: created.id };
 		}
 
@@ -1476,8 +1514,13 @@ export async function runMemberCommand(
 		/* --- Suppression de compte ------------------------------------------- */
 		case 'account.deletion.request': {
 			const confirmation = readString(payload, 'confirmation', { max: 50, label: 'confirmation' });
-			const email = readString(payload, 'email', { max: 255, label: 'adresse e-mail' }).toLowerCase();
-			if (confirmation !== email && confirmation !== 'SUPPRIMER') {
+			const profileEmailRows = await tx
+				.select({ email: profiles.email })
+				.from(profiles)
+				.where(eq(profiles.id, actor.id))
+				.limit(1);
+			const realEmail = profileEmailRows[0]?.email?.toLowerCase() ?? '';
+			if (confirmation !== realEmail && confirmation !== 'SUPPRIMER') {
 				fail(400, 'invalid_payload', 'Confirmation invalide.');
 			}
 			if (resolved.accountStatus !== 'active') {
@@ -1507,8 +1550,9 @@ export async function runMemberCommand(
 
 		case 'account.deletion.process': {
 			requireAdmin(actor);
-			const requestId = readUuid(payload, 'requestId');
-			const processAction = readString(payload, 'processAction');
+			const requestPayload = payload as { reason?: string } | undefined;
+			const requestId = readUuid((requestPayload ?? {}) as Record<string, unknown>, 'requestId');
+			const processAction = readString((requestPayload ?? {}) as Record<string, unknown>, 'processAction');
 			if (processAction !== 'cancel' && processAction !== 'anonymize') {
 				fail(400, 'invalid_payload', 'Action de traitement inconnue.');
 			}
@@ -1542,6 +1586,15 @@ export async function runMemberCommand(
 			await tx.delete(notificationReads).where(eq(notificationReads.profile_id, targetProfileId));
 			await tx.delete(profilePupitres).where(eq(profilePupitres.profile_id, targetProfileId));
 			// Anonymiser le profil
+			// Récupérer l'avatar avant anonymisation pour supprimer l'objet R2
+			const avatarRows = await tx
+				.select({ avatar_url: profiles.avatar_url })
+				.from(profiles)
+				.where(eq(profiles.id, targetProfileId))
+				.limit(1);
+			const avatarUrl = avatarRows[0]?.avatar_url ?? null;
+
+			// Anonymiser le profil
 			await tx
 				.update(profiles)
 				.set({
@@ -1554,10 +1607,52 @@ export async function runMemberCommand(
 					updated_at: new Date()
 				})
 				.where(eq(profiles.id, targetProfileId));
+
+			// Supprimer l'objet R2 de l'avatar si présent
+			if (avatarUrl) {
+				const match = avatarUrl.match(/^\/api\/files\/private\/profiles\/(.+)\/avatar\.[a-z0-9]+$/i);
+				if (match) {
+					const avatarProfileId = match[1];
+					const extMatch = avatarUrl.match(/\.[a-z0-9]+$/i);
+					const avatarKey = 'profiles/' + avatarProfileId + '/avatar' + (extMatch ? extMatch[0] : '');
+					const bindings = getR2Bindings();
+					if (bindings) {
+						try {
+							await deleteObject(bindings, 'private', avatarKey);
+						} catch {
+							// L'objet n'existe plus, ignorer.
+						}
+					}
+				}
+			}
+
+			// Libérer le quota réservé pour l'avatar
+			try {
+				await releaseReservation(tx, 0);
+			} catch {
+				// Ignorer si le quota ne peut pas être libéré.
+			}
+
+			// Notification de clôture dans le journal
+			await tx.insert(notificationLog).values({
+				recipient_profile_id: targetProfileId,
+				type: 'info',
+				title: 'Compte supprimé',
+				content: 'Votre compte a été supprimé et vos données personnelles anonymisées.',
+				status: 'sent'
+			});
+
+			// Persister le motif de la demande si présent
+			const reason = requestPayload?.reason;
 			await tx
 				.update(accountDeletionRequests)
-				.set({ status: 'processed', processed_at: new Date() })
+				.set({
+					status: 'processed',
+					processed_at: new Date(),
+					admin_note: reason ?? null
+				})
 				.where(eq(accountDeletionRequests.id, requestId));
+
 			return { requestId, status: 'processed' };
 		}
 
