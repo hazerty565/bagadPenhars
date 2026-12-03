@@ -19,7 +19,7 @@
 	} from '$lib/member/permissions';
 	import { createEvent, updateEvent } from '$lib/member/services/events';
 	import { MEMBER_PUPITRES } from '$lib/member/pupitres';
-	import { addDays, TODAY } from '$lib/member/clock';
+	import { addDays, parisToday } from '$lib/member/clock';
 	import { EVENT_TYPE_LABELS } from '$lib/member/labels';
 	import type { MemberEventType, MemberEventVisibility, MemberPupitreId } from '$lib/member/types';
 
@@ -46,7 +46,7 @@
 
 	let title = $state(existing?.title ?? '');
 	let description = $state(existing?.description ?? '');
-	let date = $state(existing?.date ?? addDays(TODAY, 7));
+	let date = $state(existing?.date ?? addDays(parisToday(), 7));
 	let type = $state<MemberEventType>(existing?.type ?? 'repetition');
 	let visibility = $state<MemberEventVisibility>(existing?.visibility ?? 'interne');
 	let location = $state(existing?.location ?? 'Espace Chaptal, Quimper');
@@ -66,7 +66,7 @@
 		syncedKey = key;
 		title = existing?.title ?? '';
 		description = existing?.description ?? '';
-		date = existing?.date ?? addDays(TODAY, 7);
+		date = existing?.date ?? addDays(parisToday(), 7);
 		type = existing?.type ?? 'repetition';
 		visibility = existing?.visibility ?? 'interne';
 		location = existing?.location ?? 'Espace Chaptal, Quimper';

@@ -112,25 +112,18 @@ export async function getEventDetail(
 
 	const myResponse = myResponseRows[0]?.status ?? null;
 
-	// Agrégats de réponse
-	const summaryResult = await tx.execute(sql`
-		select
-			count(*) filter (where status = 'present') as present_count,
-			count(*) filter (where status = 'absent') as absent_count
-		from event_responses
-		where event_id = ${eventId}
-	`);
-
-	const summary = (
-		summaryResult as unknown as {
-			rows: Array<{
-				present_count: string;
-				absent_count: string;
-			}>;
-		}
-	).rows[0];
-	const presentCount = Number(summary?.present_count ?? 0);
-	const absentCount = Number(summary?.absent_count ?? 0);
+	// Agrégats de réponse via app.event_response_counts (A-13)
+	// La fonction SQL est SECURITY DEFINER et calcule les totaux sans exposer
+	// les lignes individuelles de event_responses (soumises au RLS).
+	const countsResult = await tx.execute(
+		sql`select * from app.event_response_counts(${eventId})`
+	);
+	let presentCount = 0;
+	let absentCount = 0;
+	for (const c of (countsResult as unknown as Array<{ status: string; total: string }>)) {
+		if (c.status === 'present') presentCount = Number(c.total ?? 0);
+		else if (c.status === 'absent') absentCount = Number(c.total ?? 0);
+	}
 
 	const eventPageItem: MemberEventPageItem = {
 		id: eventRow.id,

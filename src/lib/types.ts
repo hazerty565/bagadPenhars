@@ -78,6 +78,7 @@ export interface PublicEvent {
 	eventType: EventType;
 	isPoll: boolean;
 	state: EventState;
+	location: string;
 }
 
 /**
@@ -113,12 +114,18 @@ export interface ArticleSection {
 }
 
 export interface PublicArticle {
+	id: string;
 	slug: string;
 	title: string;
 	excerpt: string;
-	category: string;
-	date: string; // YYYY-MM-DD
-	image: string;
-	imageAlt: string;
-	content: ArticleSection[];
+	/** `null` = non renseigné : la catégorie n'est pas affichée. */
+	category: string | null;
+	/** Horodatage de publication ISO 8601 UTC (YYYY-MM-DD…). */
+	date: string;
+	/** `null` = pas d'illustration : aucun bloc image n'est rendu. */
+	imageUrl: string | null;
+	/** `null` = non renseigné. */
+	imageAlt: string | null;
+	/** Contenu Markdown de l'article. */
+	content: string;
 }

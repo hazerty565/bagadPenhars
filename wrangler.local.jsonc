@@ -8,8 +8,8 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"r2_buckets": [
-		{ "binding": "PUBLIC_STORAGE", "bucket_name": "bagad-public" },
-		{ "binding": "PRIVATE_FILES", "bucket_name": "bagad-private" }
+		{ "binding": "R2_PUBLIC", "bucket_name": "bagad-public" },
+		{ "binding": "R2_PRIVATE", "bucket_name": "bagad-private" }
 	],
 	"hyperdrive": [
 		{ "binding": "HYPERDRIVE", "id": "3335964515ee4afcbe83ea7f748ca8c2" }

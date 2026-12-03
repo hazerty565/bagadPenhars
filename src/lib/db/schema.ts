@@ -368,6 +368,21 @@ export const articles = pgTable(
 		slug: varchar('slug', { length: 200 }).notNull().unique(),
 		excerpt: text('excerpt').notNull().default(''),
 		content: text('content').notNull(),
+		/** Catégorie éditoriale facultative ; `null` = non affichée. */
+		category: varchar('category', { length: 50 }),
+		/** Illustration facultative ; `null` = aucun bloc image rendu. */
+		image_url: varchar('image_url', { length: 500 }),
+		/** Texte alternatif de l'illustration ; `null` = non renseigné. */
+		image_alt: varchar('image_alt', { length: 300 }),
+		// Colonnes de stockage i18n (M1, décision A1) : le français reste dans
+		// `title` / `excerpt` / `content`, les langues en/br sont nullables et
+		// appliquent un repli fr à la lecture. Aucune traduction inventée.
+		title_en: varchar('title_en', { length: 200 }),
+		title_br: varchar('title_br', { length: 200 }),
+		excerpt_en: text('excerpt_en'),
+		excerpt_br: text('excerpt_br'),
+		content_en: text('content_en'),
+		content_br: text('content_br'),
 		is_published: boolean('is_published').notNull().default(false),
 		published_at: timestamp('published_at', { withTimezone: true }),
 		author_id: uuid('author_id')

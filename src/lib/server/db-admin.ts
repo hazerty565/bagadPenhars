@@ -1,5 +1,6 @@
 import { Client } from 'pg';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { buildPgClientConfig } from '$lib/server/pg-tls';
 import { serverEnv } from '$lib/server/env';
 import * as schema from '../db/schema';
 
@@ -16,6 +17,9 @@ import * as schema from '../db/schema';
  * secret `DATABASE_URL_ADMIN` doit être configuré ; en son absence la
  * connexion propriétaire n'est pas disponible et les flux qui en dépendent
  * renvoient une erreur explicite.
+ *
+ * Le TLS est durci par `buildPgClientConfig` (vérification du certificat et du
+ * nom d'hôte, Q13).
  *
  * Ce module est strictement réservé au serveur.
  */
@@ -43,10 +47,7 @@ export async function connectAdminDatabase(
 			'Connexion propriétaire indisponible : DATABASE_URL_ADMIN (ou DATABASE_URL en local) est absente.'
 		);
 	}
-	const client = new Client({
-		connectionString,
-		ssl: { rejectUnauthorized: false }
-	});
+	const client = new Client(buildPgClientConfig(connectionString));
 	await client.connect();
 	return { db: drizzle(client, { schema }), client };
 }

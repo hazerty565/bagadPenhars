@@ -19,12 +19,13 @@
 
 	const percent = $derived(storagePercent());
 
-	function submit(event: SubmitEvent) {
+	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		error = null;
+		feedback = null;
 		try {
-			updateSettings(member.activeProfileId, form);
-			feedback = 'Réglages enregistrés dans la démonstration.';
+			await updateSettings(member.activeProfileId, form);
+			feedback = 'Réglages enregistrés.';
 			member.notify('success', 'Réglages enregistrés.');
 		} catch (reason) {
 			error = reason instanceof Error ? reason.message : 'Enregistrement impossible.';

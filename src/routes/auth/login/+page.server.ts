@@ -23,12 +23,27 @@ function isEmailNotVerified(error: unknown): boolean {
 }
 
 /**
+ * Valide qu'une destination de redirection est un chemin relatif interne.
+ * Rejette les URLs absolues, les protocoles externes et les chemins de sortie.
+ */
+function isSafeRedirectTo(to: string | null): to is string {
+	if (!to || typeof to !== 'string') return false;
+	if (!to.startsWith('/')) return false;
+	if (to.startsWith('//')) return false;
+	// Autoriser uniquement les chemins internes du site
+	const allowedPrefixes = ['/', '/dashboard', '/auth', '/(public)'];
+	return allowedPrefixes.some((prefix) => to.startsWith(prefix));
+}
+
+/**
  * Chargement de la page de connexion.
  * Redirige selon l'état réel du compte lu dans `profiles`.
  */
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.accountStatus === 'active' && locals.role) {
-		throw redirect(303, '/dashboard');
+		const redirectTo = url.searchParams.get('redirectTo');
+		const safe = isSafeRedirectTo(redirectTo) ? redirectTo : '/dashboard';
+		throw redirect(303, safe);
 	}
 	if (locals.accountStatus === 'pending') {
 		throw redirect(303, '/auth/pending');
@@ -41,7 +56,7 @@ export const load: PageServerLoad = async ({ locals }) => {
  * Valide les identifiants via Better Auth et établit la session.
  */
 export const actions: Actions = {
-	login: async ({ request, locals }) => {
+	login: async ({ request, locals, url }) => {
 		const formData = await request.formData();
 		const email = String(formData.get('email') ?? '');
 		const password = String(formData.get('password') ?? '');
@@ -83,6 +98,8 @@ export const actions: Actions = {
 		// La session (cookie) est posée par le plugin Better Auth pour SvelteKit
 		// avant la redirection. Le statut du compte est contrôlé par le layout
 		// du tableau de bord, qui renvoie les comptes non actifs vers /auth/pending.
-		throw redirect(303, '/dashboard');
+		const redirectTo = url.searchParams.get('redirectTo');
+		const safe = isSafeRedirectTo(redirectTo) ? redirectTo : '/dashboard';
+		throw redirect(303, safe);
 	}
 };

@@ -8,7 +8,8 @@
 
 export const TIME_ZONE = 'Europe/Paris';
 
-function parisToday(): string {
+/** Calcule la date du jour dans le fuseau `Europe/Paris`, à chaque appel. */
+export function parisToday(): string {
 	// `en-CA` produit directement le format ISO `YYYY-MM-DD`.
 	return new Intl.DateTimeFormat('en-CA', {
 		timeZone: TIME_ZONE,
@@ -17,8 +18,6 @@ function parisToday(): string {
 		day: '2-digit'
 	}).format(new Date());
 }
-
-export const TODAY = parisToday();
 
 const MONTHS = [
 	'janvier',
@@ -76,19 +75,19 @@ export function addDays(date: string, days: number): string {
 
 /** Nombre de jours entre aujourd'hui et une date civile. */
 export function daysFromToday(date: string): number {
-	const today = new Date(`${TODAY}T12:00:00.000Z`).getTime();
+	const today = new Date(`${parisToday()}T12:00:00.000Z`).getTime();
 	const target = new Date(`${date}T12:00:00.000Z`).getTime();
 	return Math.round((target - today) / 86_400_000);
 }
 
 /** Une date est passée si elle est antérieure à la date du jour. */
 export function isPast(date: string): boolean {
-	return date < TODAY;
+	return date < parisToday();
 }
 
 /** Une réponse est verrouillée à partir du lendemain de l'événement. */
 export function isLocked(date: string): boolean {
-	return date < TODAY;
+	return date < parisToday();
 }
 
 export function formatBytes(bytes: number): string {

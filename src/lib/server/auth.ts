@@ -8,6 +8,26 @@ import { sendEmail } from '$lib/server/email';
 import { serverEnv } from '$lib/server/env';
 
 /**
+ * Échappement HTML des valeurs interpolées dans les e-mails (Q17, A-15).
+ *
+ * `user.name` vient de la base Better Auth et peut contenir n'importe quel
+ * caractère saisi par l'utilisateur : il doit être échappé avant toute
+ * interpolation dans une chaîne HTML. La version texte des messages reste,
+ * elle, non échappée (sinon le destinataire lirait `&amp;`).
+ */
+const HTML_ESCAPES: Record<string, string> = {
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&#39;'
+};
+
+function escapeHtml(value: string): string {
+	return value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
+}
+
+/**
  * Configuration centrale de Better Auth.
  *
  * Better Auth est l'autorité pour l'identité et les sessions (tables user,
@@ -59,12 +79,13 @@ export function createAuth(db: DB, env?: Env) {
 			disableSignUp: true,
 			requireEmailVerification: true,
 			sendResetPassword: async ({ user, url }) => {
+				const safeName = escapeHtml(user.name);
 				await sendEmail({
 					to: user.email,
 					subject: 'Réinitialisation de votre mot de passe — Bagad Penhars',
-					html: `<p>Bonjour ${user.name},</p>
+					html: `<p>Bonjour ${safeName},</p>
 <p>Pour choisir un nouveau mot de passe, ouvrez ce lien :</p>
-<p><a href="${url}">Réinitialiser mon mot de passe</a></p>
+<p><a href="${escapeHtml(url)}">Réinitialiser mon mot de passe</a></p>
 <p>Ce lien expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>`,
 					text: `Bonjour ${user.name},\n\nRéinitialisez votre mot de passe : ${url}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.`
 				});
@@ -72,12 +93,13 @@ export function createAuth(db: DB, env?: Env) {
 		},
 		emailVerification: {
 			sendVerificationEmail: async ({ user, url }) => {
+				const safeName = escapeHtml(user.name);
 				await sendEmail({
 					to: user.email,
 					subject: 'Confirmez votre adresse — Bagad Penhars',
-					html: `<p>Bonjour ${user.name},</p>
+					html: `<p>Bonjour ${safeName},</p>
 <p>Confirmez votre adresse e-mail pour activer votre compte :</p>
-<p><a href="${url}">Confirmer mon adresse</a></p>`,
+<p><a href="${escapeHtml(url)}">Confirmer mon adresse</a></p>`,
 					text: `Bonjour ${user.name},\n\nConfirmez votre adresse : ${url}`
 				});
 			}

@@ -80,37 +80,26 @@ export async function listAgendaEvents(
 		myResponseMap.set(row.eventId, row.status);
 	}
 
-	// Agrégats de réponse par événement
-	const summaryRows = await tx.execute(sql`
-		select
-			event_id as event_id,
-			count(*) filter (where status = 'present') as present_count,
-			count(*) filter (where status = 'absent') as absent_count
-		from event_responses
-		group by event_id
-	`);
-
+	// Agrégats de réponse par événement via app.event_response_counts (A-13)
+	// La fonction SQL est SECURITY DEFINER et calcule les totaux sans exposer
+	// les lignes individuelles de event_responses (soumises au RLS).
 	const summaryMap = new Map<string, { present: number; absent: number; total: number }>();
-	for (const row of (
-		summaryRows as unknown as {
-			rows: Array<{
-				event_id: string;
-				present_count: string;
-				absent_count: string;
-			}>;
+	for (const row of eventRows) {
+		const counts = await tx.execute(
+			sql`select * from app.event_response_counts(${row.id})`
+		);
+		let present = 0;
+		let absent = 0;
+		for (const c of (counts as unknown as Array<{ status: string; total: string }>)) {
+			if (c.status === 'present') present = Number(c.total ?? 0);
+			else if (c.status === 'absent') absent = Number(c.total ?? 0);
 		}
-	).rows) {
-		const present = Number(row.present_count ?? 0);
-		const absent = Number(row.absent_count ?? 0);
-		summaryMap.set(row.event_id, {
-			present,
-			absent,
-			total: present + absent
-		});
+		summaryMap.set(row.id, { present, absent, total: present + absent });
 	}
 
-	const now = new Date();
-	const parisToday = now.toISOString().slice(0, 10);
+	// Date courante Europe/Paris recalculée à chaque appel (A-11, A-22, Q14)
+	const todayResult = await tx.execute(sql`select app.today_paris() as today`);
+	const parisToday = String(todayResult.rows[0]?.today);
 
 	const upcoming: MemberEventPageItem[] = [];
 	const past: MemberEventPageItem[] = [];

@@ -23,7 +23,6 @@
 		markAllRead,
 		markRead,
 		markUnread,
-		notificationRecipients,
 		notificationsFor,
 		sendNotification,
 		unreadCount
@@ -71,12 +70,23 @@
 		canSeeAdminSection(actor) || (actor.role === 'chef_pupitre' && chefPupitreIds(actor).length > 0)
 	);
 
+	/** Destinataires pour l'audience "profils" (secrétaire/admin uniquement). */
+	const recipientList = $derived(member.recipients ?? []);
+	/** Pupitres disponibles pour l'envoi (rôles émetteurs). */
+	const notificationPupitreList = $derived(member.notificationPupitres ?? []);
+
 	const availablePupitres = $derived(
 		scoped
 			? MEMBER_PUPITRES.filter((pupitre) => scope.includes(pupitre.id))
 			: actor.role === 'chef_pupitre'
 				? MEMBER_PUPITRES.filter((pupitre) => chefPupitreIds(actor).includes(pupitre.id))
-				: MEMBER_PUPITRES
+				: notificationPupitreList.length > 0
+					? notificationPupitreList.map((p) => ({
+							id: p.id as MemberPupitreId,
+							name: p.name,
+							description: ''
+					  }))
+					: MEMBER_PUPITRES
 	);
 
 	const items = $derived(
@@ -251,7 +261,7 @@
 					<fieldset>
 						<legend class={labelClass}>Membres</legend>
 						<div class="mt-2 max-h-48 overflow-y-auto border border-marine/15 bg-white p-2">
-							{#each member.profiles as profile (profile.id)}
+							{#each recipientList as profile (profile.id)}
 								<label class="flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-ivoire/60">
 									<input
 										type="checkbox"
@@ -302,7 +312,7 @@
 	<ul class="mt-3 space-y-2">
 		{#each items as notification (notification.id)}
 			{@const read = notification.readBy.includes(member.activeProfileId)}
-			{@const recipients = notificationRecipients(notification)}
+			{@const recipients = recipientList}
 			<li class="border border-marine/10 bg-white p-4 {read ? 'opacity-80' : ''}">
 				<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 					<div class="flex min-w-0 gap-3">

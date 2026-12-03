@@ -22,7 +22,7 @@
 		removePhoto,
 		saveAlbum
 	} from '$lib/member/services/albums';
-	import { formatDate, TODAY } from '$lib/member/clock';
+	import { formatDate, parisToday } from '$lib/member/clock';
 
 	const actor = $derived(actorOf(member.activeProfile));
 	const allowed = $derived(canManageContents(actor));
@@ -30,7 +30,7 @@
 	let showForm = $state(false);
 	let formTitle = $state('');
 	let formDescription = $state('');
-	let formDate = $state(TODAY);
+	let formDate = $state(parisToday());
 	let formPublished = $state(false);
 	let formError = $state<string | null>(null);
 

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { ArrowLeft, ArrowUpRight } from '@lucide/svelte';
 	import ArticleCard from '$lib/components/articles/ArticleCard.svelte';
+	import MarkdownView from '$lib/components/dashboard/MarkdownView.svelte';
 	import { getDict, LOCALES } from '$lib/i18n';
 	import { formatArticleDate } from '$lib/utils';
 	import type { PageData } from './$types';
@@ -33,7 +34,9 @@
 	<meta property="og:title" content={article.title} />
 	<meta property="og:description" content={article.excerpt} />
 	<meta property="og:url" content={canonical} />
-	<meta property="og:image" content={`${origin}${article.image}`} />
+	{#if article.imageUrl}
+		<meta property="og:image" content={`${origin}${article.imageUrl}`} />
+	{/if}
 	<meta property="article:published_time" content={`${article.date}T12:00:00Z`} />
 </svelte:head>
 
@@ -48,9 +51,11 @@
 		</a>
 
 		<div class="mt-8 max-w-3xl">
-			<p class="text-[0.62rem] font-semibold uppercase tracking-[0.2em] text-or-dark">
-				{article.category}
-			</p>
+			{#if article.category}
+				<p class="text-[0.62rem] font-semibold uppercase tracking-[0.2em] text-or-dark">
+					{article.category}
+				</p>
+			{/if}
 
 			<h1
 				class="mt-4 font-serif text-4xl leading-[1.05] tracking-[-0.01em] text-marine sm:text-5xl"
@@ -68,35 +73,33 @@
 			</p>
 		</div>
 
-		<figure class="mt-10 sm:mt-12">
-			<img
-				src={article.image}
-				alt={article.imageAlt}
-				width="1440"
-				height="900"
-				loading="eager"
-				fetchpriority="high"
-				decoding="async"
-				class="aspect-[16/10] w-full bg-sable/40 object-cover"
-			/>
-		</figure>
+		{#if article.imageUrl}
+			<figure class="mt-10 sm:mt-12">
+				<img
+					src={article.imageUrl}
+					alt={article.imageAlt ?? article.title}
+					width="1440"
+					height="900"
+					loading="eager"
+					fetchpriority="high"
+					decoding="async"
+					class="aspect-[16/10] w-full bg-sable/40 object-cover"
+				/>
+			</figure>
+		{/if}
 	</div>
 </section>
 
 <section class="bg-white py-14 sm:py-16">
 	<div class="container-page">
 		<article class="mx-auto max-w-3xl">
-			{#each article.content as block, index (index)}
-				{#if block.heading}
-					<h2 class="mt-10 font-serif text-2xl leading-snug text-marine first:mt-0 sm:text-3xl">
-						{block.heading}
-					</h2>
-				{/if}
-
-				{#each block.paragraphs as paragraph (paragraph)}
-					<p class="mt-4 text-base leading-relaxed text-ink/75">{paragraph}</p>
-				{/each}
-			{/each}
+			{#if article.content.trim()}
+				<MarkdownView markdown={article.content} />
+			{:else}
+				<p class="mt-4 text-base leading-relaxed text-ink/75">
+					Aucun contenu pour cet article.
+				</p>
+			{/if}
 
 			<div class="mt-12 border-t border-ink/10 pt-6">
 				<a

@@ -7,16 +7,15 @@
 	import { primaryButtonClass, secondaryButtonClass } from '$lib/components/dashboard/form';
 	import { member } from '$lib/member/store.svelte';
 	import { actorOf, canSeeAdminSection, canSeePupitreSection } from '$lib/member/permissions';
-	import { eventAudience, visibleEvents } from '$lib/member/services/members';
-	import { presenceSummary, responseOf } from '$lib/member/services/responses';
+	import { visibleEvents } from '$lib/member/services/members';
 	import { notificationsFor, unreadCount } from '$lib/member/services/notifications';
-	import { formatDateTime, formatDate, isPast, TODAY } from '$lib/member/clock';
+	import { formatDateTime, formatDate, isPast, parisToday } from '$lib/member/clock';
 	import { EVENT_TYPE_LABELS } from '$lib/member/labels';
 	import { pupitreName } from '$lib/member/pupitres';
 
 	const actor = $derived(actorOf(member.activeProfile));
 	const profile = $derived(member.activeProfile);
-	const todayLabel = $derived(formatDate(TODAY));
+	const todayLabel = $derived(formatDate(parisToday()));
 
 	const upcoming = $derived(
 		visibleEvents(actor)
@@ -29,7 +28,7 @@
 			(event) =>
 				event.status === 'active' &&
 				!isPast(event.date) &&
-				responseOf(event.id, member.activeProfileId) === null
+				event.myResponse === null
 		)
 	);
 
@@ -40,15 +39,7 @@
 	const chefPupitres = $derived(myPupitres.filter((pupitre) => pupitre.isChef));
 	const documentsCount = $derived(member.overviewDocumentsCount);
 
-	function summaryOf(eventId: string) {
-		const event = member.events.find((item) => item.id === eventId);
-		if (!event) return { present: 0, absent: 0 };
-		const summary = presenceSummary(
-			eventId,
-			eventAudience(event).map((item) => item.id)
-		);
-		return { present: summary.present, absent: summary.absent };
-	}
+
 </script>
 
 <PageHeader
@@ -134,8 +125,7 @@
 
 		<ul class="mt-3 divide-y divide-marine/10 border border-marine/10 bg-white">
 			{#each upcoming as event (event.id)}
-				{@const response = responseOf(event.id, member.activeProfileId)}
-				{@const summary = summaryOf(event.id)}
+				{@const response = event.myResponse}
 				<li class="p-4">
 					<div class="flex flex-wrap items-start justify-between gap-3">
 						<div class="min-w-0">
@@ -164,7 +154,7 @@
 								<Badge tone="muted">Sans réponse</Badge>
 							{/if}
 							<span class="text-[0.68rem] text-ardoise">
-								{summary.present} présent{summary.present > 1 ? 's' : ''}
+								{event.responseSummary.present} présent{event.responseSummary.present > 1 ? 's' : ''}
 							</span>
 						</div>
 					</div>

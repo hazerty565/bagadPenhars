@@ -3,7 +3,7 @@ import type {
 	MemberAlbum,
 	MemberArticle,
 	MemberDocument,
-	MemberEvent,
+	MemberEventPageItem,
 	MemberInvitation,
 	MemberNotification,
 	MemberPreferences,
@@ -20,7 +20,9 @@ import type {
 	OverviewPageData,
 	AdminOverviewPageData,
 	AdminMembersPageData,
-	ArticlesPageData
+	ArticlesPageData,
+	EventDetailPageData,
+	MemberPupitreId
 } from './types';
 
 /**
@@ -119,11 +121,19 @@ class MemberStore {
 	// ——————————————————————————————————————————————————————————————————————
 
 	/** Événements : agenda + vue d'ensemble (MemberEventPageItem[]). */
-	get events(): MemberEvent[] {
+	get events(): MemberEventPageItem[] {
 		if (!this.page) return [];
 		const data = this.page.memberPage.data as AgendaPageData | OverviewPageData | undefined;
 		if (data?.events) return data.events;
 		return [];
+	}
+
+	/** Détail d'événement : section `event` (EventDetailPageData). */
+	get eventDetail(): EventDetailPageData | null {
+		if (!this.page) return null;
+		const data = this.page.memberPage.data as EventDetailPageData | undefined;
+		if (this.page.memberPage.section === 'event' && data) return data;
+		return null;
 	}
 
 	/** Réponses RSVP de l'acteur courant. */
@@ -254,6 +264,28 @@ class MemberStore {
 		const data = this.page.memberPage.data as ArticlesPageData | undefined;
 		if (data?.authors) return data.authors;
 		return [];
+	}
+
+	/** Article cible du formulaire création/édition (clé `article`, section `articleForm`). */
+	get articleForm(): MemberArticle | null {
+		if (!this.page) return null;
+		if (this.page.memberPage.section !== 'articleForm') return null;
+		const data = this.page.memberPage.data as { article: MemberArticle | null } | undefined;
+		return data?.article ?? null;
+	}
+
+	/** Destinataires de notifications (clé `recipients`, section `notifications`). */
+	get recipients(): DirectoryProfile[] {
+		if (!this.page) return [];
+		const data = this.page.memberPage.data as { recipients?: DirectoryProfile[] } | undefined;
+		return data?.recipients ?? [];
+	}
+
+	/** Pupitres pour l'envoi de notifications (clé `pupitres`, section `notifications`). */
+	get notificationPupitres(): Array<{ id: MemberPupitreId; name: string }> {
+		if (!this.page) return [];
+		const data = this.page.memberPage.data as { pupitres?: Array<{ id: string; name: string }> } | undefined;
+		return (data?.pupitres ?? []).map((p) => ({ id: p.id as MemberPupitreId, name: p.name }));
 	}
 
 	/** Documents count pour la page overview membre (clé `documentsCount`). */

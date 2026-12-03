@@ -22,8 +22,8 @@
 		chefPupitreIds,
 		responseLockMessage
 	} from '$lib/member/permissions';
-	import { eventAudience, manageableEvents, visibleEvents } from '$lib/member/services/members';
-	import { presenceSummary, responseOf, setResponse } from '$lib/member/services/responses';
+	import { manageableEvents, visibleEvents } from '$lib/member/services/members';
+	import { setResponse } from '$lib/member/services/responses';
 	import { cancelEvent, deleteEvent, reactivateEvent } from '$lib/member/services/events';
 	import { isPast } from '$lib/member/clock';
 	import { EVENT_TYPE_LABELS, VISIBILITY_LABELS } from '$lib/member/labels';
@@ -65,7 +65,7 @@
 				) {
 					return false;
 				}
-				if (onlyPending && responseOf(event.id, member.activeProfileId) !== null) return false;
+				if (onlyPending && event.myResponse !== null) return false;
 				const needle = search.trim().toLowerCase();
 				if (needle) {
 					return `${event.title} ${event.location} ${event.description}`
@@ -78,14 +78,6 @@
 				period === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)
 			)
 	);
-
-	function summary(eventId: string) {
-		const event = member.events.find((item) => item.id === eventId);
-		if (!event) return { present: 0, absent: 0 };
-		const ids = eventAudience(event).map((item) => item.id);
-		const result = presenceSummary(eventId, ids);
-		return { present: result.present, absent: result.absent };
-	}
 
 	async function respond(eventId: string, status: MemberResponseStatus) {
 		try {
@@ -224,14 +216,13 @@
 
 	<div class="mt-4 space-y-3">
 		{#each filtered as event (event.id)}
-			{@const response = responseOf(event.id, member.activeProfileId)}
-			{@const summaryData = summary(event.id)}
+			{@const response = event.myResponse}
 			{@const lockMessage = responseLockMessage(event)}
 			<EventCard
 				{event}
 				{response}
-				present={summaryData.present}
-				absent={summaryData.absent}
+				present={event.responseSummary.present}
+				absent={event.responseSummary.absent}
 				showPresence={!management || canManageEvent(actor, event)}
 			>
 				{#snippet actions()}

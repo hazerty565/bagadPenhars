@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
+import { buildPgClientConfig } from '$lib/server/pg-tls';
 import { serverEnv } from '$lib/server/env';
 import * as schema from './schema';
 
@@ -19,6 +20,11 @@ import * as schema from './schema';
  *
  * Une connexion est ouverte par requête : les objets d'E/S d'un Worker ne
  * doivent pas être partagés entre requêtes. Hyperdrive assure le pooling.
+ *
+ * Le TLS est durci par `buildPgClientConfig` (Q13) : `sslmode` et
+ * `channel_binding` sont retirés de l'URL, puis la vérification de la chaîne
+ * et du nom d'hôte est imposée. Un TLS sans vérification n'est jamais accepté
+ * (`ssl: { rejectUnauthorized: false }` supprimé).
  *
  * Ce module est réservé au serveur. Il ne doit jamais être importé dans le
  * navigateur.
@@ -42,10 +48,7 @@ export function resolveDatabaseUrl(platform: App.Platform | undefined): string |
 }
 
 export async function connectDatabase(connectionString: string): Promise<DatabaseConnection> {
-	const client = new Client({
-		connectionString,
-		ssl: { rejectUnauthorized: false }
-	});
+	const client = new Client(buildPgClientConfig(connectionString));
 	await client.connect();
 	const db = drizzle(client, { schema });
 	return { db, client };

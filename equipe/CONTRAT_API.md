@@ -32,6 +32,10 @@
 > inchangés et s'appliquent à **chaque** lecture ciblée.
 >
 > **Mise à jour du 2026-11-30 — intégration de l'audit statique client (`equipe/AUDIT_REPORT_client.md`, constats A-01 à A-38 et D-01 à D-09, verdict global REFUSÉ pour une mise en production V1 en l'état) et de la précision client Q-2026-11-30-01 (wrangler à deux fichiers).** Cette mise à jour est **ciblée** : elle ne modifie le contrat **que là où l'audit impose un changement de contrat** (R-013/I-029 enveloppe d'erreur, D-04 visibilité chef, DTO event/agenda/notifications/admin §3.1/§7.11/§11.1, §5.4+callback reset-password, §7.7 upload avatar, §10+§12.4 R2 bindings/quota, §12.5 OneSignal, §7.9 suppression compte, §5.5/§5.6 TTL invitation 1 h, §2.5 jour Europe/Paris). Toute divergence entre sources produit (`brief.md` vs `questions.md`) est **SIGNALÉE**, jamais tranchée par l'architecte. Les questions ouvertes sont consignées dans `docs/questions.md` (section 2026-11-30).
+>
+> **Mise à jour du 2026-12-01 — intégration des arbitrages client Q1–Q18 (2026-11-30).** Toutes les 18 questions sont **TRANCHÉES**. Les sections concernées sont alignées : §2.2 enveloppe erreur + limite corps ; §2.5 fuseau Europe/Paris `parisToday()` recalculé ; §5.5/§5.6 TTL invitation 1 h + `BETTER_AUTH_URL` ; §6.1/§6.2/§6.3 source unique Neon ; §6.4 page `/media` implémentée ; §7.7/§7.9/§7.10 uploads R2 + suppression compte confirmés V1 ; §9.2 création chef = `interne` + 1 pupitre (Q1) ; §9.6 TTL 1 h + nettoyage jetons test ; §10/§12.4 R2 bindings local vs prod (Q4) ; §12.1 suppression événement = cascade réponses (Q7), événements `pupitre` existants `OLD.visibility` figée (Q8) ; §12.2 clôture RSVP via `app.today_paris()` (Q14) ; §12.5 OneSignal confirmé V1 (Q3) ; §12.8 `isChef` via `app.is_chef_of` SECURITY DEFINER (Q18) ; §13 points Q1–Q18 marqués TRANCHÉS.
+>
+> **Mise à jour du 2026-12-02 — environnement manuel et versions installées.** L'**étape 118 (`.env.example`) est ABANDONNÉE** : le client écrit lui-même `.env` et `.dev.vars` (racine, jeu de clés identique, `.dev.vars` = `wrangler dev` uniquement) ; aucun agent ne crée, ne lit ni ne cite ces fichiers, aucun secret n'est recopié. Règle complète au **§13 point 30**. Les **clés d'environnement** R2 sont `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE` ; les **bindings Workers** restent `R2_PUBLIC` / `R2_PRIVATE` (§10.1, §12.4) — deux objets distincts, à ne pas confondre. Versions installées le 2026-12-02 : `image-size` **2.3.0 exact** (`dependencies`, exige **Node >= 22**), `@sveltejs/kit` **2.70.4 épinglé sans `^`** (`devDependencies`). La numérotation des étapes du plan est **inchangée** (118 conservée et marquée abandonnée). **Q18 TRANCHÉE 2026-12-02 : option A (statu quo `0002`, « le rang de chacun est visible entre membres »)** — voir §12.8 : aucune migration `0014`, étape 125 = documentation + matrice SQL.
 
 ---
 
@@ -74,6 +78,12 @@ Il ne couvre pas le code interne des composants Svelte, ni les détails d'implé
 Les types existants `src/lib/types.ts` (`ApiSuccess`, `ApiError`, `PaginatedResponse`) sont la référence. `ApiError.status` est dupliqué dans le corps pour les clients qui ne lisent pas le statut HTTP.
 
 > **Alignement imposé par l'audit (R-013, I-029) :** L'endpoint `POST /api/member/action` **doit** renvoyer l'enveloppe d'erreur prescrite ci-dessus (`{ success: false, error: { code, message, status, fields? } }`) et non un objet plat `{ message, code }`. Le consommateur frontend (`store.svelte.ts` `request()`) doit être aligné en conséquence. C'est un **changement de contrat** requis avant production.
+
+**Limite corps applicative (Q15, A-35, décision 2026-12-01) :**
+- JSON : **1 Mo** — lecture streaming avec compteur octets ; refus précoce `413` `payload_too_large` si dépassé.
+- Multipart (formulaire contact) : **500 Ko** — même mécanisme ; refus `413` `payload_too_large`.
+- **Implémentation (étape 121) :** lecture en flux avec compteur d'octets au niveau des endpoints (`POST /api/member/action` pour le JSON, route `contact` pour le multipart) ; un `Content-Length` déclaré excessif est refusé tôt, et le dépassement du compteur renvoie `413 payload_too_large` avant tout parsing.
+- Fichiers R2 (uploads documents/photos/avatar) : mécanismes indépendants (quotas §12.4, tailles maximales par type §7.7/§9.4).
 
 ### 2.3 Nommage et types
 
@@ -153,6 +163,7 @@ Codes applicatifs complémentaires :
   - **Côté client** : `parisToday()` depuis `src/lib/member/clock.ts` (calculé à chaque décision).
 - Un événement daté du `2026-11-07` est ouvert jusqu'au `2026-11-07` inclus ; il est clos à partir du `2026-11-08 00:00` `Europe/Paris`.
 - **Alignement imposé par l'audit (A-11, A-22) :** Aucune constante `TODAY` figée à l'import du module (côté serveur comme côté client). La clôture doit être respectée par PostgreSQL (fonction SQL) **et** révérifiée côté serveur à chaque écriture.
+- **Décision client Q14 (2026-12-01) :** `src/lib/member/clock.ts` : constante `TODAY` **supprimée** ; `parisToday()` recalculé à chaque appel (client + serveur) ; policies RLS et guards serveur utilisent `app.today_paris()` ; migration additive si fonction SQL absente.
 
 ### 2.6 Pagination et tri
 
@@ -264,6 +275,8 @@ export interface PublicArticleSummary {
 	id: string;
 	title: string;
 	slug: string;
+	/** Résumé ; repli `fr` si la traduction demandée est absente (A1, 2026-12-02). */
+	excerpt: string | null;
 	publishedAt: string;
 	author: { firstName: string; lastName: string };
 	/** `null` = non renseigné : la catégorie n'est pas affichée. */
@@ -271,6 +284,15 @@ export interface PublicArticleSummary {
 	/** `null` = pas d'illustration : aucun bloc image n'est rendu. */
 	imageUrl: string | null;
 	imageAlt: string | null;
+	/**
+	 * Colonnes de stockage i18n (`title_en`, `title_br`, `excerpt_en`, `excerpt_br`,
+	 * `content_en`, `content_br`) non exposées telles quelles : le backend applique
+	 * le repli `fr` (`COALESCE(NULLIF(col_lang, ''), col_fr)`) et ne sert jamais de
+	 * valeur vide. Aucune traduction en/br n'est inventée tant qu'elle n'est pas
+	 * fournie par l'admin (décision client A1, 2026-12-02).
+	 * L'auteur est lu via la vue `app.public_authors` (`id`, `firstName`, `lastName`)
+	 * uniquement ; une jointure directe sur `profiles` côté public est interdite.
+	 */
 }
 
 export interface PublicArticle extends PublicArticleSummary {
@@ -590,7 +612,8 @@ export type CommandResult =
   - L'e-mail est envoyé par Resend ; le lien mène à l'acceptation (5.6).
   - Le pupitre attribué n'est pas modifiable par l'invité.
   - L'action est journalisée dans `activity_log` sans secret.
-  - **Alignement audit (A-33, D-05) :** TTL **1 heure** (pas 7 jours). Libellés interface = « 1 heure ». **Arbitrage requis** pour jetons déjà émis sur `test` (invalider / laisser expirer / migrer) — voir `docs/questions.md` Q2 2026-11-30.
+  - **Alignement audit (A-33, D-05) :** TTL **1 heure** (pas 7 jours). Libellés interface = « 1 heure ».
+  - **Décision client Q2 (2026-12-01) :** `expires_at = now() + 3600_000` partout (création, relance, validation) ; `AdminInvitationsPage` libellés « 1 heure » ; **nettoyage jetons test** : suppression lignes `expires_at > now() + 1h` (migration additive si nécessaire).
   - **Dépendance bloquante : Q-2026-11-08-06** pour le mécanisme exact de création du compte Better Auth.
 
 ### 5.6 `GET /auth/invitation/accept?token=...&email=...` et `POST /auth/invitation/accept?/accept`
@@ -603,6 +626,9 @@ export type CommandResult =
 - **Succès (action)** : `200 { success: true, data: { redirectTo: '/auth/pending' } }`.
 - **Erreurs** : `400 validation_error` (mot de passe trop court, confirmation différente), `409 conflict` (jeton expiré, consommé, adresse non concordante).
 - **Règles** : l'acceptation confirme l'e-mail et définit le mot de passe, mais **ne change pas** `account_status` : le compte reste `pending` jusqu'à activation manuelle. Le jeton est marqué consommé (`accepted_at`). Aucun accès au dashboard n'est accordé. **Dépendance : Q-2026-11-08-06.**
+- **Décision client Q16 (2026-12-01) :** URL d'invitation construite depuis `BETTER_AUTH_URL` canonique serveur (local/preview/prod). `api/member/action/+server.ts` ne transmet plus `url.origin` ; `buildInvitationUrl` lit `BETTER_AUTH_URL`.
+
+> **Mise à jour du 2026-12-02 (cette session) :** intégration des décisions client A1 (C : seul `fr` publié publiquement, structure fr/en/br conservée, repli fr, colonnes i18n M1 préparant les traductions en/br ajoutées par l'admin ultérieurement), A2 (A : colonnes `category`, `image_url`, `image_alt` par migration additive `0013` + `schema.ts` + seed), vue `app.public_authors(id, first_name, last_name)` (pas d'exposition complète de `profiles` publiquement), Q15 (limites corps applicative : 1 Mo JSON / 500 Ko multipart, refus précoce `413 payload_too_large`, lecture streaming avec compteur d'octets, au niveau des endpoints `POST /api/member/action` et route contact), correction TLS `src/lib/db/index.ts` autorisée (A3.1, `buildPgClientConfig`), ~~`.env.example` à créer~~ (**étape 118 ABANDONNÉE le 2026-12-02** : `.env` et `.dev.vars` sont écrits manuellement par le client, voir §13 point 30), `image-size` 2.3.0 (**installé** le 2026-12-02, A3.2, étape 119), `@sveltejs/kit` 2.70.4 (**installé** le 2026-12-02, B2, étape 120 ; 66 vulnérabilités transitives = risque accepté consigné pour l'agent sécurité), déploiement V1 sans R2 activé en production (activation = point de contrôle client V1.1, décision B1). **Q18 est rouverte** (options A/B/C proposées dans `docs/questions.md` 2026-12-02, arbitrage client attendu) : l'état courant est fonction `app.is_chef_of` (0011) seule voie sanctionnée et restriction de `profile_pupitres_select` gelée (risque résiduel documenté) — **aucune option n'est retenue dans ce contrat**. Cette mise à jour est ciblée aux sections concernées ; aucune signature HTTP n'est modifiée.
 
 ---
 
@@ -617,7 +643,9 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Succès** : `{ nextPublicEvents: PublicEvent[]; galleryPhotos: PublicPhoto[]; pupitres: Pupitre[] }`.
 - **Erreurs** : `404 not_found` si la langue n'est pas supportée.
 - **Règles** : `nextPublicEvents` contient au plus **2** événements `public` à venir, triés par date croissante ; `galleryPhotos` contient **3** photos publiques distinctes choisies au hasard (ou toutes si moins de 3), sélection fournie au rendu initial et conservée pendant l'hydratation. Aucun événement `interne` ou `pupitre`, aucun document privé.
+- **Publication en français seulement pour l'instant (décision client A1, 2026-12-02) :** le site reste structurellement fr/en/br ; seuls les contenus en français sont publiés tant que les traductions en/br ne sont pas prêtes. Le repli fr s'applique dès qu'une traduction en/br manque (jamais de page vide, aucune traduction inventée).
 - **Alignement audit (A-09) :** Source unique Neon (`visibility = 'public'` + `state = 'actif'`) — données statiques `src/lib/data/` retirées ou basculées en fallback.
+- **Décision client Q11 (2026-12-01) :** `src/lib/data/agenda.ts` et `articles.ts` **supprimées** ; loaders publics alignés sur Neon (`visibility = 'public'`, `is_published = true`). Modification admin → visible publiquement sans redéploiement.
 
 ### 6.2 `GET /[lang=lang]/agenda` — agenda public (load)
 
@@ -626,7 +654,9 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Succès** : `{ events: PublicEvent[] }`.
 - **Erreurs** : `404 not_found`.
 - **Règles** : uniquement `visibility = 'public'`, en lecture seule. Aucun formulaire RSVP sur cette page. L'action `?/rsvp` existante sur cette route est un **écart à corriger** : elle doit être déplacée vers `/dashboard/agenda?/rsvp` (§7.2) ou supprimée.
+- **Publication en français seulement pour l'instant (décision client A1, 2026-12-02) :** le site reste structurellement fr/en/br ; seuls les contenus en français sont publiés tant que les traductions en/br ne sont pas prêtes. Le repli fr s'applique dès qu'une traduction en/br manque (jamais de page vide, aucune traduction inventée).
 - **Alignement audit (A-09) :** Source unique Neon (`visibility = 'public'` + `state = 'actif'`) — données statiques retirées.
+- **Décision client Q11 (2026-12-01) :** `src/lib/data/agenda.ts` **supprimée** ; loader aligné sur Neon.
 
 ### 6.3 `GET /[lang=lang]/articles` et `GET /[lang=lang]/articles/[slug]` (loads)
 
@@ -635,8 +665,9 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Succès (liste)** : `{ articles: PublicArticleSummary[] }` triés par `publishedAt` décroissant.
 - **Succès (détail)** : `{ article: PublicArticle }`.
 - **Erreurs** : `404 not_found` si l'article n'existe pas ou n'est pas publié.
-- **Règles** : seuls les articles `is_published = true` sont lisibles publiquement. Un brouillon n'est ni rendu ni récupérable par un appel direct. Le contenu est du Markdown. `category`, `imageUrl` et `imageAlt` proviennent des colonnes nullables `articles.category`, `articles.image_url` et `articles.image_alt` (Q-2026-11-17-04, option A du 2026-11-18) : **une valeur vide n'est jamais affichée** et aucune valeur de remplacement n'est inventée.
+- **Règles** : seuls les articles `is_published = true` sont lisibles publiquement. Un brouillon n'est ni rendu ni récupérable par un appel direct. Le contenu est du Markdown. Seul le français est publié pour l'instant (décision client A1, 2026-12-02) : les colonnes `*_en` / `*_br` appliquent le repli `fr` (`COALESCE`) quand elles sont renseignées par l'admin ultérieurement ; aucune traduction en/br n'est inventée et jamais de page vide. `category`, `imageUrl` et `imageAlt` proviennent des colonnes nullables `articles.category`, `articles.image_url` et `articles.image_alt` : **une valeur vide n'est jamais affichée** et aucune valeur de remplacement n'est inventée. L'auteur est lu via la vue `app.public_authors(id, first_name, last_name)` : les colonnes de `profiles` ne sont jamais exposées directement publiquement.
 - **Alignement audit (A-09) :** Source unique Neon (`is_published = true`) — données statiques retirées.
+- **Décision client Q11 (2026-12-01) :** `src/lib/data/articles.ts` **supprimée** ; loaders alignés sur Neon.
 
 ### 6.4 `GET /[lang=lang]/media` (load) — A-10
 
@@ -646,6 +677,7 @@ Les pages publiques sont localisées par `[lang=lang]` avec `lang ∈ { fr, en, 
 - **Erreurs** : `404 not_found`.
 - **Règles** : seuls les albums `is_published = true` et leurs médias publics sont exposés. Les objets proviennent de `bagad-public/albums/{albumId}/`. Les légendes et l'ordre sont requis ; les colonnes `caption`, `sortOrder`, `albumDate` sont **absentes du schéma actuel** et doivent être ajoutées par migration (voir §13).
 - **Alignement audit (A-10) :** Page implémentée (galerie publique depuis albums publiés + objets R2 publics) **OU** route retirée temporairement (404 + lien nav retiré) — arbitrage client requis (`docs/questions.md` Q12 2026-11-30).
+- **Décision client Q12 (2026-12-01) :** **Implémenter galerie publique R2** (développement local avec `wrangler.local.jsonc`, activation production finale). Étape 84 du plan confirmée. Route `/media` implémentée avec loaders R2 publics.
 
 ### 6.5 `GET /[lang=lang]/contact` (load) et `POST /[lang=lang]/contact?/submit`
 
@@ -775,6 +807,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
   - La palette `profiles.avatar` (1–12) est conservée : elle reste le repli affiché tant que `avatar_url` est vide.
   - `MemberSnapshot` (instantané de `GET /api/member` / `POST /api/member/action`) expose `avatarUrl: string | null` sur le profil courant **et** sur les entrées de l'annuaire ; la vue `app.member_directory` fournit déjà la colonne, aucune migration n'est requise.
   - Les `kind = "document"` (étape 41) et `kind = "albumPhoto"` (étape 42) partagent cette route et la même enveloppe ; les actions `?/upload` de §8.2 et §9.4 sont remplacées par cet endpoint.
+- **Décision client Q3 (2026-12-01) :** Upload avatar **confirmé obligatoire V1** (étape 79 du plan). Testable en local seulement (Q4 : `wrangler.local.jsonc` R2 actif, `wrangler.jsonc` prod R2 inactif).
 
 ### 7.8 `GET /dashboard/securite` (load) et `POST /dashboard/securite?/changePassword`
 
@@ -793,6 +826,7 @@ Toutes les routes de cette section exigent `requireAuth(locals)` : session valid
 - **Erreurs** : `400 validation_error`, `409 conflict` (demande déjà en cours).
 - **Règles** : la demande passe **immédiatement** `account_status` à `suspended` et crée une ligne `account_deletion_requests`. L'administrateur traite la demande : suppression des données personnelles, de l'avatar et des affectations de pupitre, anonymisation des réponses conservées (`event_responses.profile_id = NULL`), clôture et notification. Aucune purge automatique irréversible (Q-2026-11-08-08).
 - **Alignement audit (A-06) :** Parcours complet implémenté (demande → suspension immédiate → traitement admin → anonymisation réponses → clôture).
+- **Décision client Q3 (2026-12-01) :** Suppression compte **confirmée obligatoire V1** (étape 81 du plan).
 
 ### 7.10 `POST /api/member/action` — action `profile.avatar.remove` (mise à jour 2026-11-18)
 
@@ -951,6 +985,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
   - Aucune récurrence en V1.
   - L'annulation ne supprime aucune réponse ; elle les passe en lecture seule. **Dépendance : Q-2026-11-08-05** (`cancelled_at`).
   - Le schéma actuel `agendaSchema` (`date: datetime`, `location`) est **obsolète** : la date doit être `YYYY-MM-DD` et `location` n'existe pas dans `events`. À remplacer.
+- **Décision client Q1 (2026-12-01) :** `brief.md` §2 bis corrigé → `interne` + exactement 1 pupitre dirigé. Formule client déjà `interne` ; `normalizeInput()` déjà conforme. Contrat §9.8/§11.2/§12.1 aligné.
 
 ### 9.3 Articles — `GET /dashboard/admin/articles`, `POST .../articles/new?/create`, `POST .../articles/[id]/edit?/update`, `POST .../articles?/publish|unpublish|delete` — A-03
 
@@ -1006,6 +1041,7 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Succès `revoke`** : `200 { success: true, data: { invitationId: string; status: 'revoked' } }`.
 - **Erreurs** : `404 not_found`, `409 conflict` (invitation déjà acceptée), `502 email_failed`.
 - **Règles** : un renvoi crée un nouveau jeton expirant après **1 heure** et invalide l'ancien, sans créer un second compte Auth. La révocation supprime ou invalide l'invitation — **À CONFIRMER** : le schéma `invitations` n'a pas de colonne `revoked_at` (§13). **Dépendance : Q-2026-11-08-06.**
+- **Décision client Q2 (2026-12-01) :** TTL **1 heure** partout (création, relance, validation, libellés) + **nettoyage jetons test** (suppression `expires_at > now() + 1h`). `AdminInvitationsPage` libellés « 1 heure ».
 
 ### 9.7 Notifications — `GET /dashboard/admin/notifications`, `POST .../notifications?/send` — A-05, A-14
 
@@ -1041,9 +1077,10 @@ Sauf mention contraire, les routes de cette section exigent `requireRole(locals,
 - **Règles** :
   - Aucun objet privé n'a d'URL publique permanente.
   - `Cache-Control: private, no-store` pour les objets privés ; cache public autorisé pour `public/...`.
-  - **Alignement audit (A-12, D-08, Q-2026-11-30-01) :** Les noms de bindings cibles sont **`R2_PUBLIC` / `R2_PRIVATE`** (conformes au code `blobs.ts`, `files.ts`). `wrangler.jsonc` (production/git) déclare ces bindings **sans R2 activé** ; `wrangler.local.jsonc` (local/test) déclare les **mêmes bindings actifs**. Le code lit ces noms exacts.
+  - **Alignement audit (A-12, D-08, Q-2026-11-30-01) :** Les noms de bindings cibles sont **`R2_PUBLIC` / `R2_PRIVATE`** (conformes au code `blobs.ts`, `files.ts`). `wrangler.jsonc` (production/git) déclare ces bindings **sans R2 activé** ; `wrangler.local.jsonc` (local/test) déclare les **mêmes bindings actifs**. Le code lit ces noms exacts. Ce sont des **bindings Workers**, distincts des clés d'environnement `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE` (§13 point 30).
   - Clés canoniques : `private/profiles/{profileId}/avatar.{ext}`, `private/documents/{documentId}/{uuid}.pdf`, `public/albums/{albumId}/{uuid}.{ext}`, `private/albums/{albumId}/{uuid}.{ext}`.
   - `docs/media.md` utilise aussi `public/events/{eventId}/...` ; cette variante est une **contradiction documentaire** (E13) à harmoniser, pas une seconde convention.
+- **Décision client Q4 (2026-12-01) — Règle client :** `wrangler.local.jsonc` = local/test **R2 actif** ; `wrangler.jsonc` (git/production) = **R2 inactif** jusqu'au déploiement final. V1 non « entièrement livrée » sans R2 prod. Parcours R2 (étapes 77–79, 84) testables en local seulement ; **point de contrôle client « activation R2 prod » avant release finale**. `CONTRAT_API.md` §10/§12.4 documentent cette séparation local vs prod.
 
 ### 10.2 `GET /api/storage/usage`
 
@@ -1097,6 +1134,33 @@ Ces fonctions ne sont pas des endpoints HTTP ; elles fixent l'interface entre mo
 | `sendInvitationEmail`     | `(to, invitationLink) => Promise<ResendResult>`                          | Lien **1 heure** (A-33). URL canonique `BETTER_AUTH_URL` (A-16).                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sendPasswordResetEmail`  | `(to, resetLink) => Promise<ResendResult>`                               | Lien Better Auth. URL canonique.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sendContactConfirmation` | `(to) => Promise<ResendResult>`                                          | Après succès de l'envoi principal.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+### 11.2 Fonctions de lecture publique (frontend — étapes 115–116)
+
+Ces fonctions sont appelées par les loaders publics (§6.1–§6.3) ; elles ne requièrent aucune session.
+
+#### listPublicEvents
+
+- **Fichier** : `src/lib/server/data/public.ts` (nouveau, étape 115)
+- **Paramètres** : `{ lang: 'fr' | 'en' | 'br' }` (validé par `isLang`)
+- **Retour** : `PublicEvent[]` — événements `visibility = 'public'` et `state = 'actif'`, colonnes françaises (repli `fr` sur `*_en` / `*_br` quand renseignés), triés par `eventDate` croissante
+- **Erreurs** : aucune métier ; `lang` non supporté → `404 not_found` au load
+- **Rôle minimum** : `public`
+
+#### getPublicArticle
+
+- **Fichier** : `src/lib/server/data/public.ts` (nouveau, étape 115)
+- **Paramètres** : `{ lang: 'fr' | 'en' | 'br'`, `slug: string }`
+- **Retour** : `PublicArticle | null` — lecture via `app.public_authors(id, first_name, last_name)` (pas de jointure directe sur `profiles`), repli `fr` sur `title` / `excerpt` / `content`
+- **Erreurs** : `null` si article absent ou non publié (`is_published = false`) → `404 not_found` au load
+- **Rôle minimum** : `public`
+
+#### listPublicArticles
+
+- **Fichier** : `src/lib/server/data/public.ts` (nouveau, étape 115)
+- **Paramètres** : `{ lang: 'fr' | 'en' | 'br' }`
+- **Retour** : `PublicArticleSummary[]` — `is_published = true`, triés par `publishedAt` décroissant, repli `fr`
+- **Rôle minimum** : `public`
 
 ### 11.1 Fonctions de lecture ciblée (2026-11-25, alignées audit D-01, D-02, D-03)
 
@@ -1276,14 +1340,15 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
 - **Chef de pupitre :** peut gérer un événement ciblant exactement un seul pupitre dont il est chef, quel que soit le créateur. Il ne peut gérer ni un événement multi-pupitres ni un événement global (aucun pupitre). Le droit découle exclusivement de `profile_pupitres.is_chef` ; il n'existe aucun droit lié à `created_by`. La perte du statut de chef retire ce droit (**Q-A1**, 2026-11-20).
 - **Création par un chef :** exactement un pupitre qu'il dirige et `visibility = 'interne'`. Il ne peut créer ni événement `public`, ni événement `pupitre`, ni événement multi-pupitres ou global (**Q-A2**).
 - **Modification par un chef :** il ne peut changer ni la visibilité, ni le pupitre ciblé, ni `created_by`, ni `is_poll`. Il ne peut pas élargir la portée d'un événement ou le déplacer hors de son périmètre. Les événements historiques `pupitre` créés par des chefs restent soumis à la question ouverte 1 de `docs/questions.md` ; ne pas créer d'exception non validée.
-- **Suppression par un chef :** autorisée pour un événement mono-pupitre de l'un de ses pupitres ; multi-pupitres et global sont réservés à la secrétaire et à l'admin (**Q-A4**). La suppression entraîne la suppression en cascade des réponses associées, conformément à la décision M03 du 2026-11-21. **Question ouverte (SEC-RLS-M03, Q4 2026-11-20) :** accepter la perte irréversible ou la borner (interdire suppression événements passés / exiger événements sans réponses / remplacer par `cancelled_at`).
+- **Suppression par un chef :** autorisée pour un événement mono-pupitre de l'un de ses pupitres ; multi-pupitres et global sont réservés à la secrétaire et à l'admin (**Q-A4**). La suppression entraîne la suppression en cascade des réponses associées (`ON DELETE CASCADE` sur `event_responses.event_id`), conformément à la décision client Q7 (2026-12-01). **Diffère de la suppression de compte** qui anonymise les réponses (`profile_id = NULL`, §12.2). Garde applicative : vérifier l'absence de réponses si on veut interdire, mais client accepte cascade.
 - **Secrétaire et admin :** gestion de tous les événements, y compris multi-pupitres et globaux. Ils peuvent créer avec `public`, `interne` ou `pupitre`, et cibler zéro à N pupitres ; zéro pupitre signifie global.
 - **Membre :** aucune action de création, modification, annulation ou suppression.
 - La création passe par la fonction SQL atomique `app.create_event(..., p_pupitre_ids uuid[])` ; aucun rôle applicatif ne contourne cette fonction par une insertion directe dans `events`.
 - `event_type` (`sortie`, `concert`, `fest-noz`, `festival`, `concours`, `gala`, `repetition`, `reunion`, `repas`) est indépendant de `visibility`.
 - Les événements n'ont pas d'heure et ne sont pas récurrents en V1.
+- **Décision client Q8 (2026-12-01) — Événements `pupitre` existants (4 sur `test`) :** modifiables par leur chef (renommage, date, description) **sans changer la visibilité** (`OLD.visibility` figée). `events_update` policy : `WITH CHECK (visibility = OLD.visibility)` pour ces cas (ou garde applicative). Migration ne réécrit pas les données.
 
-> **Divergence source produit (D-04) :** `docs/brief.md` §2 bis = `pupitre` pour création chef ; décisions Q-A1/Q-A2 + ce contrat = `interne` + 1 pupitre. **Arbitrage client requis** (`docs/questions.md` Q1 2026-11-30).
+> **Divergence source produit (D-04) — TRANCHÉE Q1 2026-12-01 :** `docs/brief.md` §2 bis = `pupitre` pour création chef ; décisions Q-A1/Q-A2 + ce contrat = `interne` + 1 pupitre. **Décision client : A** — `brief.md` corrigé → `interne` + 1 pupitre dirigé. Formule client déjà `interne` ; `normalizeInput()` déjà conforme. Contrat §9.8/§11.2/§12.1 aligné.
 
 ### 12.2 RSVP
 
@@ -1301,6 +1366,7 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
   - **membre** : jamais celle des autres ; il lit **sa propre** réponse et les **agrégats** (`responseSummary`, `isPoll`).
     La règle est appliquée **en base** (policies de `event_responses`) **et** côté serveur — un masquage d'interface ne vaut pas protection. Les agrégats restent lisibles selon §12.1.
 - **Alignement audit (A-13) :** Agrégats calculés via `app.event_response_counts(p_event_id)` (fonction SQL existante), jamais par agrégation directe `event_responses` soumise au RLS.
+- **Décision client Q14 (2026-12-01) — Clôture RSVP :** `parisToday()` recalculé à chaque appel (client + serveur) ; fonction SQL `app.today_paris()` utilisée par policies RLS et guards serveur. `src/lib/member/clock.ts` : constante `TODAY` **supprimée**. Migration additive si fonction SQL absente.
 
 ### 12.3 Trombinoscope
 
@@ -1318,9 +1384,9 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
 - Buckets : `bagad-public` (objets explicitement publiés) et `bagad-private` (profils, documents, albums privés).
 - Quota **global** : 8 Go pour les deux buckets additionnés ; alerte à 7 Go ; blocage des nouveaux uploads à 8 Go.
 - Table `storage_usage` : `public_bytes`, `private_bytes`, `reserved_bytes`, `quota_bytes`, `alert_threshold_bytes`, `block_threshold_bytes`, `last_sync_at`, `updated_at` (colonnes `bigint`). **Q-2026-11-08-02**.
-- **Singleton imposé (A-18) :** clé constante (`'00000000-0000-0000-0000-000000000001'::uuid`) + contrainte `CHECK` — migration additive `0010` avant activation upload.
+- **Singleton imposé (A-18, Q6 décision 2026-12-01) :** clé constante (`'00000000-0000-0000-0000-000000000001'::uuid`) + contrainte `CHECK (id = ...)` — migration additive `0010_storage_usage_singleton` (après `0009`) + migration données `test` vers singleton avant activation upload.
 - Réservation avant upload, confirmation après, libération en cas d'échec ; mises à jour atomiques ou reproduites côté serveur.
-- **Bindings R2 (A-12, D-08, Q-2026-11-30-01) :** `R2_PUBLIC` / `R2_PRIVATE` (noms attendus par le code). `wrangler.jsonc` (production/git) = bindings déclarés **sans R2 activé** ; `wrangler.local.jsonc` (local/test) = mêmes bindings **actifs**. Parcours R2 testables en local/test, indisponibles en production jusqu'à activation R2 sur le compte Cloudflare — **point de contrôle client**.
+- **Bindings R2 (A-12, D-08, Q-2026-11-30-01, Q4 décision 2026-12-01) :** `R2_PUBLIC` / `R2_PRIVATE` (noms attendus par le code — **bindings Workers**, distincts des clés d'environnement `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE`, §13 point 30). `wrangler.jsonc` (production/git) = bindings déclarés **sans R2 activé** ; `wrangler.local.jsonc` (local/test) = mêmes bindings **actifs**. Parcours R2 testables en local/test, indisponibles en production jusqu'à activation R2 sur le compte Cloudflare — **point de contrôle client « activation R2 prod » avant release finale**. V1 non « entièrement livrée » sans R2 prod.
 
 ### 12.5 Notifications OneSignal — A-05, A-14
 
@@ -1330,6 +1396,14 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
 - Journal `notification_log` : ligne créée **après** résultat OneSignal (`sent` / `failed` + détails erreur).
 - Préférences `notification_preferences` respectées à l'envoi.
 - Politique destinataires : membre ordinaire ne voit que « vous êtes destinataire » (booléen) ; liste UUID réservée à l'émetteur (secrétaire/chef/admin) via fonction SECURITY DEFINER (A-14).
+- **Décision client Q3 (2026-12-01) :** OneSignal **confirmé obligatoire V1** (étape 80 du plan). Pas de simulation.
+
+### 12.8 Accès `isChef` — Q18, SEC-RLS-F06 — **TRANCHÉE 2026-12-02 : option A (statu quo `0002`)**
+
+- **Décision client (2026-12-02)** : « **le rang de chacun est visible entre membres** » → **option A** : la policy `profile_pupitres_select` de la migration `0002` (`profile_id = app.current_profile_id() OR app.is_active()`) reste en vigueur **inchangée**. **Aucune migration `0014`**, aucun privilège colonne, aucune réécriture de lectures (options B et C écartées). Mesures de référence sur `test` : policy restreinte → membre 33 : 1 ligne, chef 33 : 2 lignes, secrétaire 33 : 33 lignes ; policy `0002` → aucun changement.
+- **Voie de code sanctionnée** : `app.is_chef_of(p_pupitre uuid)` `SECURITY DEFINER` (migration `0011_rls_functions`, appliquée sur Neon `test`) est la seule fonction par laquelle le code lit `is_chef` pour une vérification serveur. La colonne reste lisible au niveau SQL par tout membre actif : c'est un **comportement produit accepté** par le client (et non plus un simple risque résiduel) ; note pour l'agent sécurité, non bloquante.
+- **Exposition DTO** : `isChef` d'un autre profil n'apparaît que dans `PupitreMember` (`getPupitrePage`, section membres du pupitre) et `MemberAdminSummary` (`listAdminMembersPage`), exclusivement via `app.is_chef_of` ; annuaire (`app.member_directory` / `DirectoryProfile`), trombinoscope, agenda et notifications n'exposent jamais `isChef`.
+- **Étape 125 du plan** : documentation + matrice SQL par rôle sur `test`, aucun changement de code ni de base.
 
 ---
 
@@ -1345,25 +1419,26 @@ Les droits de gestion sont indépendants de cette matrice de lecture :
 8. **Clés médias** : §10.1 — `public/events/{eventId}/...` dans `docs/media.md` vs `public/albums/{albumId}/...` dans ce contrat. Harmoniser (E13).
 9. **Storage usage endpoint** : §10.2 — dédié ou dans load `/dashboard/admin/media` ?
 10. **Sync storage** : §10.3 — optionnel, admin uniquement, ou tâche planifiée ?
-11. **Article `category`/`image_url`/`image_alt`** : §12.7 — migration additive 3 colonnes nullables (Q-2026-11-17-04 option A).
-12. **Visibilité chef** : **D-04** — `brief.md` §2 bis (`pupitre`) vs Q-A1/Q-A2 + contrat (`interne` + 1 pupitre). **Arbitrage client requis** (`docs/questions.md` Q1 2026-11-30).
-13. **TTL invitation** : **A-33, D-05** — brief 1 h vs implémentation 7 j. **Arbitrage client requis** (`docs/questions.md` Q2 2026-11-30).
-14. **Périmètre V1 uploads/OneSignal/suppression** : **A-04, A-05, A-06** — brief obligatoire vs code simulé. **Arbitrage client requis** (`docs/questions.md` Q3 2026-11-30).
-15. **Déploiement V1 avec/sans R2 production** : **A-12, D-08, Q-2026-11-30-01** — `wrangler.local.jsonc` local/test avec R2 ; `wrangler.jsonc` git/production sans R2 activé. **Arbitrage client requis** (`docs/questions.md` Q4 2026-11-30).
-16. **Contrainte unique chef/pupitre** : **A-17** — nettoyage doublons + index unique partiel. **Arbitrage client requis** (`docs/questions.md` Q5 2026-11-30).
-17. **Singleton `storage_usage`** : **A-18** — clé constante + contrainte. **Arbitrage client requis** (`docs/questions.md` Q6 2026-11-30).
-18. **Suppression événement chef + cascade** : **SEC-RLS-M03, Q4 2026-11-20** — perte irréversible vs restriction. **Arbitrage client requis** (`docs/questions.md` Q7 2026-11-30).
-19. **Événements `pupitre` existants modifiables** : **Q1 2026-11-20** — 4 événements sur `test`. **Arbitrage client requis** (`docs/questions.md` Q8 2026-11-30).
-20. **`can_view_event` branche `created_by`** : **Q2 2026-11-20** — conserver vs aligner. **Arbitrage client requis** (`docs/questions.md` Q9 2026-11-30).
-21. **Chef multi-pupitres + événement multi-pupitres** : **Q3 2026-11-20** — statu quo vs autoriser N. **Arbitrage client requis** (`docs/questions.md` Q10 2026-11-30).
-22. **Source données publiques** : **A-09** — Neon seulement vs statique provisoire. **Arbitrage client requis** (`docs/questions.md` Q11 2026-11-30).
-23. **Page `/media` vide** : **A-10** — implémenter vs retirer. **Arbitrage client requis** (`docs/questions.md` Q12 2026-11-30).
-24. **TLS `rejectUnauthorized`** : **A-07** — `true` local + documenter Hyperdrive. **Arbitrage client requis** (`docs/questions.md` Q13 2026-11-30).
-25. **Clôture RSVP `TODAY` figé** : **A-22** — `parisToday()` à chaque appel + fonction SQL. **Arbitrage client requis** (`docs/questions.md` Q14 2026-11-30).
-26. **Limite corps JSON/form** : **A-35** — 1 Mo JSON / 500 Ko form. **Arbitrage client requis** (`docs/questions.md` Q15 2026-11-30).
-27. **Origine invitation `url.origin`** : **A-16** — `BETTER_AUTH_URL` canonique. **Arbitrage client requis** (`docs/questions.md` Q16 2026-11-30).
-28. **Échappement HTML noms e-mails** : **A-15** — `escapeHtml` systématique. **Arbitrage client requis** (`docs/questions.md` Q17 2026-11-30).
-29. **`isChef` dans RLS `profile_pupitres_select`** : **SEC-RLS-F06** — fonction SECURITY DEFINER + restreindre policy. **Arbitrage client requis** (`docs/questions.md` Q18 2026-11-30).
+11. **Article `category`/`image_url`/`image_alt`** : §12.7 — migration additive 3 colonnes nullables (Q-2026-11-17-04 option A) ; **A2 = A**, décision client 2026-12-02, colonnes i18n M1 incluses dans `0013_articles_public_model` avec repli fr.
+12. **Visibilité chef** : **D-04 — TRANCHÉE Q1 2026-12-01** — `brief.md` §2 bis corrigé → `interne` + 1 pupitre dirigé. Formule client déjà `interne` ; `normalizeInput()` conforme. Contrat aligné.
+13. **TTL invitation** : **A-33, D-05 — TRANCHÉE Q2 2026-12-01** — 1 h partout + nettoyage jetons test. `commands.ts` `expires_at = now() + 3600_000` ; `AdminInvitationsPage` libellés.
+14. **Périmètre V1 uploads/OneSignal/suppression** : **A-04, A-05, A-06 — TRANCHÉE Q3 2026-12-01** — Étapes 77–81 **confirmées obligatoires V1**.
+15. **Déploiement V1 avec/sans R2 production** : **A-12, D-08, Q-2026-11-30-01 — TRANCHÉE Q4 2026-12-01 (RÈGLE CLIENT)** — `wrangler.local.jsonc` = local/test R2 actif ; `wrangler.jsonc` = git/prod R2 inactif jusqu'au déploiement final. Point de contrôle client « activation R2 prod » avant release.
+16. **Contrainte unique chef/pupitre** : **A-17 — TRANCHÉE Q5 2026-12-01** — Migration `0009_unique_chef_per_pupitre` : nettoyage doublons + index unique partiel `WHERE is_chef`.
+17. **Singleton `storage_usage`** : **A-18 — TRANCHÉE Q6 2026-12-01** — Migration `0010_storage_usage_singleton` : clé constante `00000000-0000-0000-0000-000000000001` + `CHECK` + migration données `test`.
+18. **Suppression événement chef + cascade** : **SEC-RLS-M03 — TRANCHÉE Q7 2026-12-01** — Suppression = définitive + `ON DELETE CASCADE` réponses. Diffère suppression compte (anonymisation). Événements passés modifiables, visibilité figée.
+19. **Événements `pupitre` existants modifiables** : **Q1 2026-11-20 — TRANCHÉE Q8 2026-12-01** — 4 événements `test` : modifiables, `OLD.visibility` figée. `events_update` policy `WITH CHECK (visibility = OLD.visibility)`.
+20. **`can_view_event` branche `created_by`** : **Q2 2026-11-20 — TRANCHÉE Q9 2026-12-01** — Conserver branche créateur. Aucun changement code/base.
+21. **Chef multi-pupitres + événement multi-pupitres** : **Q3 2026-11-20 — TRANCHÉE Q10 2026-12-01** — Statu quo : exactement 1 pupitre par événement chef. Règle simple V1 confirmée.
+22. **Source données publiques** : **A-09 — TRANCHÉE Q11 2026-12-01** — Neon seulement (`visibility='public'`, `is_published=true`). `lib/data/agenda.ts`, `articles.ts` supprimées.
+23. **Page `/media` vide** : **A-10 — TRANCHÉE Q12 2026-12-01** — Galerie publique R2 implémentée (local, activation prod finale). Étape 84 confirmée.
+24. **TLS `rejectUnauthorized`** : **A-07 — TRANCHÉE Q13 2026-12-01** — `true` local + CA ; documenter Hyperdrive (terminaison TLS Cloudflare). `src/lib/db/index.ts` & `db-admin.ts` corrigés.
+25. **Clôture RSVP `TODAY` figé** : **A-22 — TRANCHÉE Q14 2026-12-01** — `parisToday()` recalculé à chaque appel + `app.today_paris()` SQL. `TODAY` supprimé. Migration additive si fonction absente.
+26. **Limite corps JSON/form** : **A-35 — TRANCHÉE Q15 2026-12-01** — 1 Mo JSON / 500 Ko multipart (413 `payload_too_large`). Streaming avec compteur.
+27. **Origine invitation `url.origin`** : **A-16 — TRANCHÉE Q16 2026-12-01** — `BETTER_AUTH_URL` canonique serveur. `api/member/action/+server.ts` ne transmet plus origine.
+28. **Échappement HTML noms e-mails** : **A-15 — TRANCHÉE Q17 2026-12-01** — `escapeHtml(user.name)` dans `sendResetPassword`, `sendVerificationEmail`.
+29. **`isChef` dans RLS `profile_pupitres_select`** : **SEC-RLS-F06 — Q18 TRANCHÉE 2026-12-02, option A (statu quo `0002`)** : « le rang de chacun est visible entre membres » ; policy de `0002` inchangée, aucune migration `0014` ; `app.is_chef_of` (0011) seule voie sanctionnée dans le code ; visibilité SQL de `is_chef` entre membres actifs = décision produit acceptée (voir §12.8).
+30. **Environnement — `.env` et `.dev.vars`** : **décision client 2026-12-02** — deux fichiers seulement, à la racine, jeu de clés identique, **écrits et modifiés manuellement par le client** ; aucun agent ne les crée, ne les lit ni ne les cite, et aucun secret n'est recopié dans un rapport, un journal ou un commit. `.dev.vars` = usage manuel (`wrangler dev`) uniquement. L'ancienne étape 118 (`.env.example`) est **ABANDONNÉE** ; `.env.example`, `.env.local` et `.env.test` sont **interdits**. Clés (noms seuls) : `DATABASE_URL` (branche Neon `test`), `DATABASE_URL_APP`, `DATABASE_URL_PRODUCTION` (**inutilisable** jusqu'à autorisation explicite de mise en production), `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`, `BETTER_AUTH_API_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CONTACT_EMAIL`, `CONTACT_FROM`, `RESEND_API_KEY`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, `SEED_USER_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, **`R2_BUCKET_PUBLIC`**, **`R2_BUCKET_PRIVATE`**. **Ne pas confondre** avec les **bindings workers** `R2_PUBLIC` / `R2_PRIVATE` (§10.1, §12.4), qui sont un autre objet. Versions : `image-size` **2.3.0 exact** (`dependencies`, exige **Node >= 22**) et `@sveltejs/kit` **2.70.4 épinglé sans `^`** (`devDependencies`) — installées le 2026-12-02.
 
 ---
 

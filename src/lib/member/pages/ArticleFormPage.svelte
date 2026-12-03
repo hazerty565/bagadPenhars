@@ -24,9 +24,7 @@
 
 	const actor = $derived(actorOf(member.activeProfile));
 	const allowed = $derived(canManageContents(actor));
-	const existing = $derived(
-		articleId ? (member.articles.find((article) => article.id === articleId) ?? null) : null
-	);
+	const existing = $derived(member.articleForm);
 
 	let title = $state(existing?.title ?? '');
 	let excerpt = $state(existing?.excerpt ?? '');

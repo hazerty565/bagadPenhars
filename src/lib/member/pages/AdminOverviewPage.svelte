@@ -21,6 +21,9 @@
 	const actor = $derived(actorOf(member.activeProfile));
 	const allowed = $derived(canSeeAdminSection(actor));
 
+	const counts = $derived(member.adminCounts);
+	const storage = $derived(member.adminStorage);
+
 	const links = $derived([
 		{
 			href: resolve('/dashboard/admin/membres'),
@@ -61,13 +64,13 @@
 		{
 			href: resolve('/dashboard/admin/notifications'),
 			label: 'Notifications',
-			description: 'Composer un envoi simulé pour tout le bagad.',
+			description: 'Composer un envoi pour tout le bagad.',
 			icon: Bell
 		},
 		{
 			href: resolve('/dashboard/admin/settings'),
 			label: 'Réglages',
-			description: 'Informations, notifications et stockage simulé.',
+			description: 'Informations, notifications et stockage.',
 			icon: SlidersHorizontal
 		}
 	]);
@@ -83,7 +86,7 @@
 	<PageHeader
 		eyebrow="Administration"
 		title="Administration du bagad"
-		description="Gestion fictive de l’association. Les pages de cette section appliquent la matrice des permissions : masquer un lien ne suffit pas, chaque service refuse les actions interdites."
+		description="Gestion de l’association. Les pages de cette section appliquent la matrice des permissions : masquer un lien ne suffit pas, chaque service refuse les actions interdites."
 	/>
 
 	<section
@@ -92,30 +95,30 @@
 	>
 		<StatCard
 			label="Membres"
-			value={member.adminCounts?.members ?? 0}
-			hint="Profils fictifs actifs"
+			value={counts?.members ?? 0}
+			hint="Profils actifs"
 			tone="marine"
 		>
 			{#snippet icon()}<Users size={18} />{/snippet}
 		</StatCard>
 		<StatCard
 			label="Invitations en attente"
-			value={member.invitations.filter((item) => item.status === 'pending').length}
+			value={counts?.pendingInvitations ?? 0}
 			hint="Sans envoi d’e-mail réel"
 		>
 			{#snippet icon()}<Mail size={18} />{/snippet}
 		</StatCard>
 		<StatCard
-			label="Articles publiés"
-			value={member.articles.filter((article) => article.status === 'published').length}
-			hint={`${member.articles.filter((article) => article.status === 'draft').length} brouillon(s)`}
+			label="Événements à venir"
+			value={counts?.upcomingEvents ?? 0}
+			hint="Événements publics et internes programmés"
 		>
-			{#snippet icon()}<BookOpen size={18} />{/snippet}
+			{#snippet icon()}<CalendarDays size={18} />{/snippet}
 		</StatCard>
 		<StatCard
 			label="Notifications non lues"
 			value={unreadCount(member.activeProfileId)}
-			hint={`Stockage fictif : ${formatBytes(member.settings.storageUsedBytes)}`}
+			hint={storage ? `${formatBytes(storage.usedBytes)} utilisés` : 'Stockage non disponible'}
 		>
 			{#snippet icon()}<Bell size={18} />{/snippet}
 		</StatCard>

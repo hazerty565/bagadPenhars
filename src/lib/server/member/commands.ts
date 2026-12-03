@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Transaction } from '$lib/db';
 import {
+	accountDeletionRequests,
 	albums,
 	appSettings,
 	articles,
@@ -13,16 +14,20 @@ import {
 	invitations,
 	media,
 	notificationPreferences,
+	notificationLog,
 	notificationPupitres,
 	notificationProfiles,
 	notificationReads,
 	notifications,
 	profilePupitres,
+	pushSubscriptions,
 	profiles,
 	pupitres
 } from '$lib/db/schema';
 import type { AppRole, AccountStatus } from '$lib/auth/roles';
 import { canInviteAndActivate, isAdmin, isSecretaire } from '$lib/auth/roles';
+import { serverEnv } from '$lib/server/env';
+import { sendPushNotification } from '$lib/notifications/server';
 import {
 	canCreateEvent,
 	canDeleteDocument,
@@ -76,8 +81,13 @@ function fail(status: number, code: string, message: string): never {
 export interface MemberCommandContext {
 	/** Profil Better Auth vérifié, jamais fourni par le client. */
 	profileId: string;
-	/** Origine publique du site, utilisée pour construire les liens d'invitation. */
-	origin: string;
+	/**
+	 * Origine de la requête. Tolérée pour compatibilité avec l'appelant, mais
+	 * **ignorée** : Q16 impose que le lien d'invitation soit construit depuis
+	 * `BETTER_AUTH_URL`, jamais depuis l'en-tête `Host`. La route doit cesser de
+	 * transmettre ce champ (correction côté frontend attendue).
+	 */
+	origin?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1171,7 +1181,7 @@ export async function runMemberCommand(
 			}
 
 			const token = randomBytes(32).toString('base64url');
-			const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+			const expiresAt = new Date(Date.now() + 3600_000); // 1 heure (Q2, A-33)
 			const [created] = await tx
 				.insert(invitations)
 				.values({
@@ -1193,7 +1203,7 @@ export async function runMemberCommand(
 			return {
 				id: created.id,
 				email,
-				inviteUrl: buildInvitationUrl(context.origin, token, email)
+				inviteUrl: buildInvitationUrl(token, email)
 			};
 		}
 
@@ -1223,7 +1233,7 @@ export async function runMemberCommand(
 				.update(invitations)
 				.set({
 					token_hash: hashInvitationToken(token),
-					expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+					expires_at: new Date(Date.now() + 3600_000), // 1 heure (Q2, A-33)
 					last_sent_at: new Date()
 				})
 				.where(eq(invitations.id, invitationId));
@@ -1231,7 +1241,7 @@ export async function runMemberCommand(
 			return {
 				id: invitationId,
 				email: invitation.email,
-				inviteUrl: buildInvitationUrl(context.origin, token, invitation.email)
+				inviteUrl: buildInvitationUrl(token, invitation.email)
 			};
 		}
 
@@ -1265,6 +1275,7 @@ export async function runMemberCommand(
 			});
 
 			const notificationAudience = audience as 'all' | 'pupitre' | 'profiles';
+			const validIds = audienceIds.filter((item) => UUID_PATTERN.test(item));
 			if (notificationAudience === 'all') {
 				if (!isSecretaire(actor.role)) {
 					fail(
@@ -1322,7 +1333,6 @@ export async function runMemberCommand(
 						targets.map((target) => ({ notification_id: created.id, pupitre_id: target.id }))
 					);
 			} else if (notificationAudience === 'profiles') {
-				const validIds = audienceIds.filter((item) => UUID_PATTERN.test(item));
 				if (validIds.length === 0) {
 					fail(400, 'invalid_payload', 'Aucun destinataire valide.');
 				}
@@ -1332,6 +1342,69 @@ export async function runMemberCommand(
 						profile_id: profileId
 					}))
 				);
+			}
+
+			/* --- Envoi OneSignal + journal --- */
+			let playerIds: string[] = [];
+			if (notificationAudience === 'all') {
+				const subs = await tx
+					.select({ playerId: pushSubscriptions.onesignal_player_id })
+					.from(pushSubscriptions);
+				playerIds = subs.map((s) => s.playerId).filter(Boolean);
+			} else if (notificationAudience === 'profiles') {
+				const subs = await tx
+					.select({ playerId: pushSubscriptions.onesignal_player_id, profileId: pushSubscriptions.profile_id })
+					.from(pushSubscriptions);
+				playerIds = subs
+					.filter((s) => validIds.includes(s.profileId))
+					.map((s) => s.playerId)
+					.filter(Boolean);
+			} else {
+				// 'pupitre' : profils liés aux pupitres ciblés
+				const targetSlugs = audienceIds as MemberPupitreId[];
+				const profileRows = await tx
+					.select({ profile_id: profilePupitres.profile_id, pupitre_id: profilePupitres.pupitre_id })
+					.from(profilePupitres);
+				const targetedProfileIds = new Set<string>();
+				for (const row of profileRows) {
+					const slug = maps.slugById.get(row.pupitre_id);
+					if (slug && targetSlugs.includes(slug as MemberPupitreId)) {
+						targetedProfileIds.add(row.profile_id);
+					}
+				}
+				const subs = await tx
+					.select({ playerId: pushSubscriptions.onesignal_player_id, profileId: pushSubscriptions.profile_id })
+					.from(pushSubscriptions);
+				playerIds = subs
+					.filter((s) => targetedProfileIds.has(s.profileId))
+					.map((s) => s.playerId)
+					.filter(Boolean);
+			}
+
+			let onesignalStatus = 'sent';
+			try {
+				if (playerIds.length > 0) {
+					await sendPushNotification({
+						playerIds,
+						title,
+						message: body,
+						url: '/dashboard/notifications'
+					});
+				}
+			} catch {
+				onesignalStatus = 'failed';
+			}
+
+			await tx.insert(notificationLog).values({
+				recipient_profile_id: null,
+				type: notificationAudience,
+				title,
+				content: body,
+				status: onesignalStatus
+			});
+
+			if (onesignalStatus === 'failed') {
+				fail(502, 'onesignal_failed', 'L’envoi OneSignal a échoué.');
 			}
 
 			return { id: created.id };
@@ -1400,6 +1473,94 @@ export async function runMemberCommand(
 			return { id: notificationId };
 		}
 
+		/* --- Suppression de compte ------------------------------------------- */
+		case 'account.deletion.request': {
+			const confirmation = readString(payload, 'confirmation', { max: 50, label: 'confirmation' });
+			const email = readString(payload, 'email', { max: 255, label: 'adresse e-mail' }).toLowerCase();
+			if (confirmation !== email && confirmation !== 'SUPPRIMER') {
+				fail(400, 'invalid_payload', 'Confirmation invalide.');
+			}
+			if (resolved.accountStatus !== 'active') {
+				fail(403, 'account_inactive', 'Le compte n’est pas actif.');
+			}
+			const existing = await tx
+				.select({ id: accountDeletionRequests.id, status: accountDeletionRequests.status })
+				.from(accountDeletionRequests)
+				.where(eq(accountDeletionRequests.profile_id, actor.id))
+				.limit(1);
+			if (existing.length > 0 && existing[0].status === 'pending') {
+				fail(409, 'deletion_request_exists', 'Une demande de suppression est déjà en cours.');
+			}
+			const [created] = await tx
+				.insert(accountDeletionRequests)
+				.values({
+					profile_id: actor.id,
+					status: 'pending'
+				})
+				.returning({ id: accountDeletionRequests.id });
+			// Désactivation immédiate du compte
+			await tx.execute(
+				sql`select app.set_profile_account_status(${actor.id}::uuid, 'suspended'::public.account_status)`
+			);
+			return { requestId: created.id, status: 'pending' };
+		}
+
+		case 'account.deletion.process': {
+			requireAdmin(actor);
+			const requestId = readUuid(payload, 'requestId');
+			const processAction = readString(payload, 'processAction');
+			if (processAction !== 'cancel' && processAction !== 'anonymize') {
+				fail(400, 'invalid_payload', 'Action de traitement inconnue.');
+			}
+			const rows = await tx
+				.select({ id: accountDeletionRequests.id, profile_id: accountDeletionRequests.profile_id, status: accountDeletionRequests.status })
+				.from(accountDeletionRequests)
+				.where(eq(accountDeletionRequests.id, requestId))
+				.limit(1);
+			const request = rows[0];
+			if (!request) fail(404, 'not_found', 'Demande de suppression introuvable.');
+			if (request.status !== 'pending') {
+				fail(409, 'deletion_request_closed', 'Cette demande a déjà été traitée.');
+			}
+			if (processAction === 'cancel') {
+				await tx
+					.update(accountDeletionRequests)
+					.set({ status: 'cancelled', processed_at: new Date() })
+					.where(eq(accountDeletionRequests.id, requestId));
+				return { requestId, status: 'cancelled' };
+			}
+			// processAction === 'anonymize'
+			const targetProfileId = request.profile_id;
+			// Anonymiser les réponses conservées
+			await tx
+				.update(eventResponses)
+				.set({ profile_id: null })
+				.where(eq(eventResponses.profile_id, targetProfileId));
+			// Supprimer les abonnements push et préférences
+			await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.profile_id, targetProfileId));
+			await tx.delete(notificationPreferences).where(eq(notificationPreferences.profile_id, targetProfileId));
+			await tx.delete(notificationReads).where(eq(notificationReads.profile_id, targetProfileId));
+			await tx.delete(profilePupitres).where(eq(profilePupitres.profile_id, targetProfileId));
+			// Anonymiser le profil
+			await tx
+				.update(profiles)
+				.set({
+					first_name: 'Anonyme',
+					last_name: 'Utilisateur',
+					avatar: 1,
+					avatar_url: null,
+					role: 'member',
+					account_status: 'suspended',
+					updated_at: new Date()
+				})
+				.where(eq(profiles.id, targetProfileId));
+			await tx
+				.update(accountDeletionRequests)
+				.set({ status: 'processed', processed_at: new Date() })
+				.where(eq(accountDeletionRequests.id, requestId));
+			return { requestId, status: 'processed' };
+		}
+
 		/* --- Réglages ------------------------------------------------------- */
 		case 'settings.update': {
 			if (!canManageSettings(actor)) {
@@ -1450,9 +1611,9 @@ function hashInvitationToken(token: string): string {
 	return createHash('sha256').update(token).digest('hex');
 }
 
-function buildInvitationUrl(origin: string, token: string, email: string): string {
-	const base = origin.replace(/\/+$/, '');
-	return `${base}/auth/invitation?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+function buildInvitationUrl(token: string, email: string): string {
+	const base = serverEnv('BETTER_AUTH_URL') ?? 'http://localhost:5173';
+	return `${base.replace(/\/+$/, '')}/auth/invitation?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
 }
 
 function slugify(value: string): string {

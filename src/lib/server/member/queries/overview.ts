@@ -47,23 +47,27 @@ export async function getOverviewPage(
 			location: eventsTable.location
 		})
 		.from(eventsTable)
-		.where(sql`${eventsTable.cancelled_at} IS NULL`)
+		// A-08 / A-22 : le filtre de date précède le LIMIT, sinon dix événements
+		// passés masquent les prochains. La date de référence est celle de Paris,
+		// calculée par `app.today_paris()` (Q14), jamais une constante figée.
+		.where(
+			sql`${eventsTable.cancelled_at} IS NULL AND ${eventsTable.event_date} >= app.today_paris()`
+		)
 		.orderBy(eventsTable.event_date)
 		.limit(10);
 
-	if (!eventRows.length) {
-		return { events: [], notifications: [], documentsCount: 0 };
-	}
-
+	// A-25 : notifications et documents sont chargés même sans événement visible.
 	const eventIds = eventRows.map((row) => row.id);
 
-	const eventPupitreRows = await tx
-		.select({
-			eventId: eventPupitres.event_id,
-			pupitreId: eventPupitres.pupitre_id
-		})
-		.from(eventPupitres)
-		.where(sql`${eventPupitres.event_id} IN (${sql.join(eventIds, sql`,`)})`);
+	const eventPupitreRows = eventIds.length
+		? await tx
+				.select({
+					eventId: eventPupitres.event_id,
+					pupitreId: eventPupitres.pupitre_id
+				})
+				.from(eventPupitres)
+				.where(sql`${eventPupitres.event_id} IN (${sql.join(eventIds, sql`,`)})`)
+		: [];
 	const eventPupitreMap = new Map<string, string[]>();
 	for (const row of eventPupitreRows) {
 		const ids = eventPupitreMap.get(row.eventId) ?? [];
@@ -71,47 +75,39 @@ export async function getOverviewPage(
 		eventPupitreMap.set(row.eventId, ids);
 	}
 
-	const myResponseRows = await tx
-		.select({
-			eventId: eventResponses.event_id,
-			status: eventResponses.status
-		})
-		.from(eventResponses)
-		.where(
-			and(
-				sql`${eventResponses.event_id} IN (${sql.join(eventIds, sql`,`)})`,
-				eq(eventResponses.profile_id, profileId)
-			)
-		);
+	const myResponseRows = eventIds.length
+		? await tx
+				.select({
+					eventId: eventResponses.event_id,
+					status: eventResponses.status
+				})
+				.from(eventResponses)
+				.where(
+					and(
+						sql`${eventResponses.event_id} IN (${sql.join(eventIds, sql`,`)})`,
+						eq(eventResponses.profile_id, profileId)
+					)
+				)
+		: [];
 
 	const myResponseMap = new Map<string, string>();
 	for (const row of myResponseRows) {
 		myResponseMap.set(row.eventId, row.status);
 	}
 
-	const summaryResult = await tx.execute(sql`
-		select
-			event_id as event_id,
-			count(*) filter (where status = 'present') as present_count,
-			count(*) filter (where status = 'absent') as absent_count
-		from event_responses
-		where event_id IN (${sql.join(eventIds, sql`,`)})
-		group by event_id
-	`);
-
+	// Agrégats de réponse par événement via app.event_response_counts (A-13)
+	// La fonction SQL est SECURITY DEFINER et calcule les totaux sans exposer
+	// les lignes individuelles de event_responses (soumises au RLS).
 	const summaryMap = new Map<string, { present: number; absent: number; total: number }>();
-	for (const row of (
-		summaryResult as unknown as {
-			rows: Array<{
-				event_id: string;
-				present_count: string;
-				absent_count: string;
-			}>;
+	for (const eventId of eventIds) {
+		const counts = await tx.execute(sql`select * from app.event_response_counts(${eventId})`);
+		let present = 0;
+		let absent = 0;
+		for (const c of (counts as unknown as Array<{ status: string; total: string }>)) {
+			if (c.status === 'present') present = Number(c.total ?? 0);
+			else if (c.status === 'absent') absent = Number(c.total ?? 0);
 		}
-	).rows) {
-		const present = Number(row.present_count ?? 0);
-		const absent = Number(row.absent_count ?? 0);
-		summaryMap.set(row.event_id, { present, absent, total: present + absent });
+		summaryMap.set(eventId, { present, absent, total: present + absent });
 	}
 
 	const events: MemberEventPageItem[] = eventRows.map((row) => {

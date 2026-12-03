@@ -3,7 +3,7 @@ import type { MemberProfile, MemberPupitreId } from '../types';
 import type { MemberActor } from '../permissions';
 import { chefPupitreIds, isChefOf } from '../permissions';
 import { canViewEvent } from '../permissions';
-import type { MemberEvent } from '../types';
+import type { MemberEvent, MemberEventPageItem } from '../types';
 
 /** Trombinoscope : tous les membres actifs, enrichis de leurs pupitres. */
 export function visibleProfiles(): MemberProfile[] {
@@ -39,14 +39,14 @@ export function eventAudience(event: MemberEvent): MemberProfile[] {
 }
 
 /** Événements visibles par un acteur, triés du plus proche au plus lointain. */
-export function visibleEvents(actor: MemberActor): MemberEvent[] {
+export function visibleEvents(actor: MemberActor): MemberEventPageItem[] {
 	return [...member.events]
 		.filter((event) => canViewEvent(actor, event))
 		.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Événements gérables par un acteur (pour les écrans de gestion). */
-export function manageableEvents(actor: MemberActor): MemberEvent[] {
+export function manageableEvents(actor: MemberActor): MemberEventPageItem[] {
 	if (actor.role === 'secretaire' || actor.role === 'admin') return [...member.events];
 	const chefs = chefPupitreIds(actor);
 	return member.events.filter(

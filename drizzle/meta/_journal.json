@@ -64,6 +64,41 @@
 			"when": 1795516800000,
 			"tag": "0008_storage_quota_functions",
 			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1796136630043,
+			"tag": "0009_unique_chef_per_pupitre",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1796136630284,
+			"tag": "0010_storage_usage_singleton",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1796136761380,
+			"tag": "0011_rls_functions",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1796137679393,
+			"tag": "0012_seed_public_data",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1796224264747,
+			"tag": "0013_articles_public_model",
+			"breakpoints": true
 		}
 	]
 }

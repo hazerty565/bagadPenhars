@@ -4,6 +4,7 @@
 	import { ArrowRight, CalendarDays, MapPin } from '@lucide/svelte';
 	import { getDict } from '$lib/i18n';
 	import type { PageData } from './$types';
+	import type { EventType, PublicEvent } from '$lib/types';
 
 	let { data }: { data: PageData } = $props();
 
@@ -15,8 +16,23 @@
 	const origin = $derived(page.url.origin);
 	const canonical = $derived(`${origin}/${data.lang}/agenda`);
 
-	const nextEvent = $derived(data.upcoming[0]);
-	const otherUpcoming = $derived(data.upcoming.slice(1));
+	const events = $derived((data.events as PublicEvent[]) ?? []);
+
+	const today = $derived(new Date().toISOString().slice(0, 10));
+
+	const upcoming = $derived(
+		events.filter((event) => event.state === 'actif' && event.eventDate >= today)
+	);
+	const past = $derived(
+		events.filter((event) => event.state !== 'actif' || event.eventDate < today)
+	);
+
+	const nextEvent = $derived(upcoming[0]);
+	const otherUpcoming = $derived(upcoming.slice(1));
+
+	function typeLabel(type: EventType) {
+		return a.types[type];
+	}
 
 	function dateParts(value: string) {
 		const [year, month, day] = value.split('-');
@@ -135,7 +151,7 @@
 
 					<div>
 						<p class="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-or-dark">
-							{a.types[nextEvent.eventType]}
+							{typeLabel(nextEvent.eventType)}
 						</p>
 						<h3 class="mt-2 font-serif text-2xl leading-snug text-marine sm:text-3xl">
 							{nextEvent.title}
@@ -163,7 +179,7 @@
 							</time>
 							<div>
 								<p class="text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-or-dark">
-									{a.types[event.eventType]}
+									{typeLabel(event.eventType)}
 								</p>
 								<h3 class="mt-1 font-serif text-xl leading-snug text-marine">{event.title}</h3>
 								<p class="mt-1.5 flex items-center gap-2 text-sm text-ink/60">
@@ -180,7 +196,7 @@
 	</div>
 </section>
 
-{#if data.past.length > 0}
+{#if past.length > 0}
 	<section class="bg-sable/50 py-14 sm:py-20" aria-labelledby="agenda-past">
 		<div class="container-page">
 			<div class="max-w-2xl">
@@ -191,7 +207,7 @@
 			</div>
 
 			<ol class="mt-9 divide-y divide-marine/10 border-y border-marine/10">
-				{#each data.past as event (event.id)}
+				{#each past as event (event.id)}
 					{@const date = dateParts(event.eventDate)}
 					<li class="grid gap-2 py-5 sm:grid-cols-[8.5rem_1fr] sm:items-baseline sm:gap-8">
 						<time datetime={event.eventDate} class="flex items-baseline gap-2 text-ink/45 sm:block">
@@ -209,7 +225,7 @@
 								{event.location}
 							</p>
 							<p class="text-[0.6rem] font-semibold uppercase tracking-[0.16em] text-ink/40">
-								{a.types[event.eventType]}
+								{typeLabel(event.eventType)}
 							</p>
 						</div>
 					</li>

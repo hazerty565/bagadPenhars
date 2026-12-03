@@ -42,8 +42,8 @@ function validateInput(input: MemberEventInput): void {
 	if (!DATE_PATTERN.test(input.date)) {
 		throw new MemberPermissionError('La date de l’événement est invalide.');
 	}
-	if (input.visibility === 'pupitre' && input.pupitreIds.length === 0) {
-		throw new MemberPermissionError('Un événement de pupitre doit cibler au moins un pupitre.');
+	if (input.pupitreIds.length === 0) {
+		throw new MemberPermissionError('Un événement doit cibler au moins un pupitre.');
 	}
 	if (!isNonEmpty(input.location, 2)) {
 		throw new MemberPermissionError('Le lieu est obligatoire.');
@@ -56,7 +56,7 @@ function normalizeInput(input: MemberEventInput): MemberEventInput {
 		title: input.title.trim(),
 		description: input.description.trim(),
 		location: input.location.trim(),
-		pupitreIds: input.visibility === 'pupitre' ? [...new Set(input.pupitreIds)] : []
+		pupitreIds: [...new Set(input.pupitreIds)]
 	};
 }
 
@@ -120,9 +120,15 @@ export async function reactivateEvent(_actorProfileId: string, eventId: string):
 }
 
 export async function deleteEvent(_actorProfileId: string, eventId: string): Promise<void> {
-	if (!canDeleteEvents(currentActor())) {
+	const actor = currentActor();
+	// Chercher l'événement dans les données courantes (agenda ou détail)
+	const event =
+		member.events.find((item) => item.id === eventId) ??
+		member.eventDetail?.event ??
+		null;
+	if (!canDeleteEvents(actor, event)) {
 		throw new MemberPermissionError(
-			'Seuls la secrétaire et l’administrateur peuvent supprimer un événement.'
+			'Vous ne pouvez supprimer que les événements de vos pupitres.'
 		);
 	}
 	await member.request('event.delete', { eventId });

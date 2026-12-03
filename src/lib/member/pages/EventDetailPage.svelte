@@ -20,7 +20,7 @@
 		responseLockMessage
 	} from '$lib/member/permissions';
 	import { eventAudience } from '$lib/member/services/members';
-	import { presenceSummary, responseOf, setResponse } from '$lib/member/services/responses';
+	import { setResponse } from '$lib/member/services/responses';
 	import { cancelEvent, deleteEvent, reactivateEvent } from '$lib/member/services/events';
 	import { formatDate, formatDateTime, isPast } from '$lib/member/clock';
 	import { EVENT_TYPE_LABELS, LEVEL_LABELS, VISIBILITY_LABELS } from '$lib/member/labels';
@@ -34,18 +34,25 @@
 	let { eventId }: Props = $props();
 
 	const actor = $derived(actorOf(member.activeProfile));
-	const event = $derived(member.events.find((item) => item.id === eventId) ?? null);
+	const detail = $derived(member.eventDetail);
+	const event = $derived(detail?.event ?? null);
 	const visible = $derived(event ? canViewEvent(actor, event) : false);
 	const audience = $derived(event ? eventAudience(event) : []);
 	const summary = $derived(
-		event
-			? presenceSummary(
-					event.id,
-					audience.map((item) => item.id)
-				)
+		detail
+			? {
+					present: detail.event.responseSummary.present,
+					absent: detail.event.responseSummary.absent,
+					noAnswer: Math.max(
+						0,
+						detail.event.responseSummary.total -
+							detail.event.responseSummary.present -
+							detail.event.responseSummary.absent
+					)
+			  }
 			: null
 	);
-	const myResponse = $derived(responseOf(eventId, member.activeProfileId));
+	const myResponse = $derived(detail?.event.myResponse ?? null);
 	const lockMessage = $derived(event ? responseLockMessage(event) : null);
 
 	async function respond(status: MemberResponseStatus) {
@@ -91,9 +98,7 @@
 
 	function statusOf(profileId: string): MemberResponseStatus | null {
 		return (
-			member.responses.find(
-				(response) => response.eventId === eventId && response.profileId === profileId
-			)?.status ?? null
+			detail?.responses.find((response) => response.profileId === profileId)?.status ?? null
 		);
 	}
 </script>
@@ -110,7 +115,7 @@
 	<div class="mt-6">
 		<EmptyState
 			title="Événement introuvable"
-			description="Cet événement n’existe pas dans le jeu de démonstration, ou il a été supprimé."
+			description="Cet événement n’existe pas, ou il n’est pas visible avec votre profil."
 		/>
 	</div>
 {:else if !visible}
@@ -144,7 +149,7 @@
 					<button type="button" class={secondaryButtonClass} onclick={reactivate}>Réactiver</button>
 				{/if}
 			{/if}
-			{#if canDeleteEvents(actor)}
+			{#if canDeleteEvents(actor, event)}
 				<InlineConfirm
 					label="Supprimer"
 					confirmLabel="Supprimer définitivement"
@@ -213,17 +218,17 @@
 						{summary?.present} présent(s) · {summary?.absent} absent(s) · {summary?.noAnswer} sans réponse
 					</p>
 					<ul class="mt-3 divide-y divide-marine/10 border border-marine/10 bg-white">
-						{#each audience as member (member.id)}
-							{@const status = statusOf(member.id)}
+						{#each audience as memberItem (memberItem.id)}
+							{@const status = statusOf(memberItem.id)}
 							<li class="flex items-center gap-3 px-4 py-2.5">
-								<Avatar profile={member} size="xs" decorative />
+								<Avatar profile={memberItem} size="xs" decorative />
 								<span class="min-w-0 flex-1">
 									<span class="block truncate text-sm text-ink"
-										>{member.firstName} {member.lastName}</span
+										>{memberItem.firstName} {memberItem.lastName}</span
 									>
 									<span class="block text-[0.65rem] text-ardoise">
-										{member.pupitres.map((pupitre) => pupitreName(pupitre.pupitreId)).join(', ')} · {LEVEL_LABELS[
-											member.level
+										{memberItem.pupitres.map((pupitre) => pupitreName(pupitre.pupitreId)).join(', ')} · {LEVEL_LABELS[
+											memberItem.level
 										]}
 									</span>
 								</span>
@@ -324,13 +329,13 @@
 			>
 				<p class="font-semibold text-marine">Traçabilité fictive</p>
 				<p class="mt-2">
-					Créé par {member.profiles.find((profile) => profile.id === event.createdBy)?.firstName ??
+					Créé par {detail?.profiles.find((profile) => profile.id === event.createdBy)?.firstName ??
 						'un membre'}.
 				</p>
 				{#if myResponse}
 					<p class="mt-1">
 						Dernière réponse enregistrée : {formatDateTime(
-							member.responses.find(
+							detail?.responses.find(
 								(response) =>
 									response.eventId === eventId && response.profileId === member.activeProfileId
 							)?.updatedAt ?? ''

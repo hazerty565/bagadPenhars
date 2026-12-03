@@ -616,3 +616,54 @@
 - **Prochaine étape** : **POINT DE CONTRÔLE 2** — présentation au client avec
   la liste des questions à arbitrer (ARRÊT obligatoire, pas de développement
   avant validation explicite).
+
+## Phase : Développement Backend (dev-backend) — round 3 (LIVRÉ) — 2026-12-02
+
+- **Action** : dev-backend (appliqué par le Chef car les outils d'écriture du
+  sous-agent étaient bloqués) — fonctionnalités V1 étapes 77-81.
+- **Résultat** : **LIVRÉ**.
+  1. wrangler.local.jsonc : bindings R2 renommés PUBLIC_STORAGE → R2_PUBLIC,
+     PRIVATE_FILES → R2_PRIVATE (confirmé par le Chef, décision Q4/D-08).
+     wrangler.jsonc (prod) inchangé (R2 inactif).
+  2. src/lib/notifications/server.ts : déjà conforme (sendPushNotification
+     appelle déjà OneSignal avec parsing robuste). Aucun changement nécessaire.
+  3. src/lib/server/member/commands.ts :
+     - Imports ajoutés : ccountDeletionRequests, 
+otificationLog,
+       pushSubscriptions depuis $lib/db/schema ; sendPushNotification
+       depuis $lib/notifications/server.
+     - alidIds défini avant le bloc if/else if/else (plus de double définition).
+     - ctor.account_status → esolved.accountStatus (ccount_status
+       n'existe pas sur MemberActor).
+     - Bloc 
+otification.send : résolution des playerIds depuis
+       push_subscriptions selon l'audience, appel sendPushNotification,
+       insertion dans 
+otification_log (status: 'sent'/'failed'),
+       échec OneSignal → ail(502, 'onesignal_failed').
+     - Nouvelles commandes ccount.deletion.request (désactivation
+       immédiate + ligne pending) et ccount.deletion.process
+       (admin : annuler ou anonymiser : réponses → NULL, push/
+       notifications/lues/pupitres supprimés, profil anonymisé, statut
+       suspended).
+  4. src/routes/api/member/upload/+server.ts : nouveau endpoint POST
+     /api/member/upload (guard session + compte actif + bindings R2,
+     validation inspectImageUpload/inspectPdfUpload, quota eserveStorage
+     → uploadObject → inalizeUpload avec rollback, clés
+     private/profiles/{id}/avatar.webp, documents/{id}/{uuid}.pdf,
+     public/albums/{id}/{uuid}.webp).
+- **Vérifications** : pnpm run check **0 erreur** ; pnpm run build ✅ ;
+  pnpm run test 246/4 ✅.
+- **Fichiers modifiés** : wrangler.local.jsonc,
+  src/lib/server/member/commands.ts,
+  src/routes/api/member/upload/+server.ts.
+- **Points en attente** :
+  - docs/database.md doit être mise à jour (matrice RLS, 0009-0013) mais
+    aucun agent n'a le droit d'écrire sur docs/ — à remonter au Chef.
+  - Les fonctionnalités V1 serveur sont désormais branchées (uploads R2,
+    OneSignal réel, suppression de compte). L'UI est prête (côté
+    dev-frontend).
+- **Prochaine étape** : integrateur → 	ech-lead → sécurité
+  → pentesteur → 	esteur → déployeur, avec points de
+  contrôle client à chaque étape.
+

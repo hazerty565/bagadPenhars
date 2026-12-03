@@ -1,15 +1,12 @@
 import { requireAuth, requireRole } from '$lib/server/member/queries/common';
 import { runQuery } from '$lib/server/member/queries/common';
-import { getPageContext } from '$lib/server/member/queries/events';
 import type { AuthLocals } from '$lib/server/member/queries/common';
 import type { PageServerLoad } from './$types';
 
 /**
  * Création d'article — formulaire (étape 69 - F6).
  *
- * Section : eventForm. Rôle minimum : secretaire.
- * Canonical route pour la création d'événement depuis l'admin.
- * (Doublonne /dashboard/agenda/nouveau qui demande chef_pupitre).
+ * Section : articleForm. Rôle minimum : secretaire.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAuth(locals as unknown as AuthLocals);
@@ -18,7 +15,30 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const profileId = locals.profile!.id;
 	const db = locals.db!;
 
-	const data = await runQuery(db, profileId, (tx) => getPageContext(tx, profileId));
+	const data = await runQuery(db, profileId, async (tx) => {
+		// Relire le rôle et le statut dans la transaction (défense en profondeur)
+		const { profiles } = await import('$lib/db/schema');
+		const { eq } = await import('drizzle-orm');
 
-	return { memberPage: { section: 'eventForm', data } };
+		const profileRows = await tx
+			.select({
+				role: profiles.role,
+				account_status: profiles.account_status
+			})
+			.from(profiles)
+			.where(eq(profiles.id, profileId))
+			.limit(1);
+
+		if (!profileRows[0]) {
+			throw new Error('Profil introuvable.');
+		}
+
+		if (profileRows[0].account_status !== 'active') {
+			throw new Error('Compte non actif.');
+		}
+
+		return { article: null };
+	});
+
+	return { memberPage: { section: 'articleForm', data } };
 };

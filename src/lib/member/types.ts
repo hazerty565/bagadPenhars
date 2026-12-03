@@ -206,6 +206,7 @@ export type PageSection =
 	| 'agenda'
 	| 'event'
 	| 'eventForm'
+	| 'articleForm'
 	| 'directory'
 	| 'pupitre'
 	| 'documents'
@@ -277,4 +278,12 @@ export type {
 } from '$lib/server/member/queries/adminMembers';
 export type { PupitreMember, PupitrePageData } from '$lib/server/member/queries/pupitre';
 export type { AdminOverviewPageData } from '$lib/server/member/queries/adminOverview';
-export type { ArticlesPageData } from '$lib/server/member/queries/articles';
+
+export interface ArticlesPageData {
+	articles: MemberArticle[];
+	authors: DirectoryProfile[];
+}
+
+export interface ArticleFormPageData {
+	article: MemberArticle | null;
+}

@@ -14,7 +14,13 @@
 >
 > **Révision du 2026-11-30 — intégration de l'audit statique client (`equipe/AUDIT_REPORT_client.md`, constats A-01 à A-38 et D-01 à D-09, verdict global REFUSÉ pour une mise en production V1 en l'état) et de la précision client sur la configuration Wrangler à deux fichiers (Q-2026-11-30-01).** Cette révision est **additive** : elle ne renumérote ni ne supprime aucune étape existante ; elle marque l'état réel des étapes 50 à 73 (d'après `equipe/HISTORIQUE.md`, `equipe/INTEGRATION.md`, `equipe/REVUE.md` et `docs/journal.md`) et ajoute le **chantier « Audit client 2026-11-30 — corrections » en §11 (étapes 74 à 113)**, chaque étape étant rattachée aux IDs de l'audit (A-xx / D-xx), croisée avec les défauts ouverts R-009 à R-014 (`equipe/REVUE.md`) et I-027 à I-030 (`equipe/INTEGRATION.md`), et classée P1 (bloquant avant production) / P2 / P3. Les arbitrages réservés au client sont consignés dans `docs/questions.md` (section 2026-11-30) : **aucune règle métier n'y est tranchée par l'architecte**. `equipe/CONTRAT_API.md` est mis à jour uniquement là où l'audit impose un changement de contrat (voir sa note de révision du 2026-11-30).
 >
+> **Révision du 2026-12-02 — point de contrôle client (décisions A1, A2, A3.1 révisée, A3.2, B1, B2, toutes TRANCHÉES).** Cette révision est **additive** : elle ne renumérote ni ne supprime aucune étape existante. Elle ajoute le **chantier « Point de contrôle client 2026-12-02 » en §0 (étapes 114 à 125)** : migration `0013_articles_public_model` (colonnes éditoriales A2 + multilinguisme M1 A1 + vue `app.public_authors`), fonctions backend de lecture publique avec **repli fr**, loaders alignés, étape 82 révisée (A3.1 **désormais autorisée** : `src/lib/db/index.ts` modifiable via `buildPgClientConfig`, `db-connection.ts` supprimé), `.env.example` (étape 118 — **ABANDONNÉE le 2026-12-02**, voir révision ci-dessous), lot mainteneur `image-size` 2.3.0 (étape 119, A3.2 validé), lot mainteneur `@sveltejs/kit` 2.70.4 (étape 120, B2). **B1** : V1 déployée **sans R2 activé en production** — point de contrôle « activation R2 prod » déplacé en **V1.1** (étapes 46 et 87 notées). **B2** : 3 Critical Kit 3.x reportés V2 ; **66 vulnérabilités transitives = risque accepté consigné pour l'agent sécurité**. **Q18 : TRANCHÉE 2026-12-02 — option A (statu quo `0002`)** : « le rang de chacun est visible entre membres » ; aucune migration `0014` ; `app.is_chef_of` (0011) reste la seule voie sanctionnée dans le code ; la policy `profile_pupitres_select` de `0002` reste en vigueur inchangée ; étape 125 = documentation + matrice SQL uniquement. Le tableau des migrations §7 est **corrigé au disque** (`0000`–`0013` appliquées sur `test`, dont `0013_articles_public_model` ; prochain numéro libre `0014`, abandonné pour Q18). Décisions consignées dans `docs/questions.md` (section 2026-12-02).
+>
 > **Conflit de priorité :** en cas de contradiction entre ce plan et `AGENTS.md`, `AGENTS.md` prévaut et l'écart est signalé dans `docs/questions.md`. Aucune règle métier n'est inventée : tout point non tranché est une question ouverte (§0, §6, §9.7 et §11.6).
+>
+> **Révision du 2026-12-02 (cette session, architecte) :** Q18 est **TRANCHÉE 2026-12-02 — option A (statu quo `0002`, « le rang de chacun est visible entre membres »)** ; étape 125 planifiée (documentation + matrice SQL, aucun changement code/base). Les décisions client 2026-12-02 sont intégrées : **A1 = C** (seul `fr` publié publiquement, structure fr/en/br conservée, repli fr, colonnes i18n M1 préparant les traductions en/br ajoutées par l'admin ultérieurement), **A2 = A** (colonnes `category`, `image_url`, `image_alt` par migration additive `0013_articles_public_model` + `src/lib/db/schema.ts` + seed, valeurs nulables, rien affiché si absent, aucune valeur inventée), vue `app.public_authors(id, first_name, last_name)` (pas d'exposition complète de `profiles` publiquement), **Q15** au niveau des endpoints (étape 121 : 1 Mo JSON / 500 Ko multipart, refus `413 payload_too_large`, lecture streaming avec compteur d'octets), ~~**`.env.example`**~~ (étape 118 **ABANDONNÉE** — `.env` et `.dev.vars` écrits manuellement par le client, voir §2.4), `image-size` 2.3.0 (étape 119, action mainteneur, A3.2 validé 2026-12-02), `@sveltejs/kit` 2.70.4 (étape 120, action mainteneur, B2 ; 3 Critical Kit 3.x reportés en V2 ; 66 vulnérabilités transitives = risque accepté consigné pour l'agent sécurité), déploiement V1 **sans R2 activé en production** (activation = point de contrôle client V1.1, décision B1), correction TLS `src/lib/db/index.ts` autorisée (étape 117, décision A3.1 révisée 2026-12-02). Cette révision est **additive** : elle ne renumérote ni ne supprime aucune étape existante ; elle révise le contenu des étapes 114 à 125 (détail §0) et corrige la table des migrations §7 d'après l'état réel du disque (`0000`–`0012` appliquées sur Neon `test`, prochain numéro `0013` = `articles_public_model` (depuis livrée), `0014` abandonnée — Q18 = option A, aucune migration). Les mentions « Q18 → option B » de la révision antérieure du 2026-12-02 sont annulées (session de mise en œuvre échouée techniquement, aucun fichier modifié).
+>
+> **Révision du 2026-12-02 (3ᵉ volet, architecte) — retrait de `.env.example` et environnement manuel.** L'**étape 118 (`.env.example`) est ABANDONNÉE** par décision client : le client écrit lui-même ses fichiers d'environnement. Le **numéro 118 est conservé** (marqué abandonné, jamais réutilisé) plutôt que de renuméroter 119→124 : la renumérotation aurait cassé les renvois déjà figés dans `equipe/HISTORIQUE.md` (`étapes 119–124` explicitement maintenues), `docs/mises-a-jour.md` (étapes 119 et 120), `docs/questions.md` (étapes 114–116, 119, 120) et `equipe/CONTRAT_API.md` (étapes 115–116, 121, 125). **Nouvelle règle §2.4** : `.env` et `.dev.vars` (racine, jeu de clés identique) sont les **seuls** fichiers d'environnement, fournis et modifiés **manuellement par le client** ; `.dev.vars` = `wrangler dev` uniquement ; agents en **lecture interdite**, aucune création, aucun secret recopié ; `DATABASE_URL_PRODUCTION` **inutilisable** jusqu'à autorisation de mise en production. **Versions installées le 2026-12-02** : `image-size` **2.3.0 exact** (`dependencies`, exige **Node >= 22**) et `@sveltejs/kit` **2.70.4 épinglé sans `^`** (`devDependencies`) — étapes 119 et 120 passées à **LIVRÉE**. **Q18 est TRANCHÉE 2026-12-02 (option A : statu quo `0002`)** : l'étape 125 est planifiée — documentation + matrice SQL par rôle, **aucun changement de code ni de base**, pas de migration `0014`.
 
 ## 0. Questions ouvertes (tête de plan)
 
@@ -23,8 +29,9 @@
 | Question              | Sujet                                                                                                      | Décision client                                                                                        | Effet sur le plan                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | Profil photo          | Palette illustrée puis photo personnelle après branchement R2                                              | La photo réelle est utilisée si disponible ; sinon le portrait illustré est conservé (`Spec.md` §4.3). | Étape 49 ; aucun changement de palette nécessaire.                                              |
-| Articles publics      | Colonnes `category`, `image_url`, `image_alt` ajoutées de façon additive                                   | Les champs sont facultatifs ; les valeurs absentes ne sont pas affichées.                              | Migration incluse à l'étape 38 ; modèle courant dans `src/lib/db/schema.ts`.                    |
-| Traductions publiques | Le paquet `svelte-i18n` est conservé ; les dictionnaires typés `fr`/`en`/`br` restent le mécanisme utilisé | Aucune migration des traductions n'est prévue par ce plan.                                             | Les chaînes restent centralisées dans `src/lib/i18n/`; aucun nouvel ajout ou retrait de paquet. |
+| Articles publics (A2, 2026-12-02) | Colonnes `category`, `image_url`, `image_alt` ajoutées de façon additive (+ colonnes i18n M1 pour A1) | Les champs sont facultatifs ; les valeurs absentes ne sont pas affichées, aucune valeur inventée. | Migration additive `0013_articles_public_model` à l'étape 114 ; `schema.ts` et seed mis à jour ; vue `app.public_authors` (étape 114) |
+| Traductions publiques (A1, 2026-12-02) | Seul `fr` est publié publiquement ; le site reste structurellement fr/en/br ; repli `fr` quand une traduction manque | Le contenu en/br sera ajouté par l'admin ultérieurement ; aucune traduction inventée | Colonnes i18n M1 dans `0013_articles_public_model` (étape 114) ; loaders publics avec repli fr (étapes 115–116) |
+| Q18 (reprise) | Policy `profile_pupitres_select` / `is_chef` des autres membres | **TRANCHÉE 2026-12-02 — option A** : « le rang de chacun est visible entre membres », statu quo `0002` | Étape 125 planifiée (documentation + matrice SQL) ; aucune migration `0014` ; `app.is_chef_of` (0011) seule voie sanctionnée dans le code ; policy de `0002` inchangée |
 
 **Clarification du 2026-11-18 sur les icônes (à ne pas rouvrir).** La demande « installation de lucide-svelte pour les icons » est **déjà satisfaite** et ne déclenche **aucune installation, aucune migration** : `@lucide/svelte` **1.71.0** est installé (`dependencies`, épinglé) et importé dans la vingtaine de composants et routes qui en ont besoin, et il figure dans `ssr.noExternal` ; `lucide-svelte` est l'**ancien nom déprécié** (remplacé le 2026-11-10), présent **uniquement** dans `src/autre/` (maquette hors build et hors tests) et dans `package-lock.json` (artefact npm périmé mis hors jeu par l'étape 51). Décision consignée dans `docs/questions.md` (D-2026-11-18-08) pour qu'un audit ultérieur ne rouvre pas le point.
 
@@ -44,6 +51,68 @@
 | 57    | Matrice de tests par rôle (`tests/member-queries.test.ts`)             | **PARTIELLE** (fichier existe, mais assertions triviales R-011 ; `tests/i18n.test.ts` et `tests/invitation.test.ts` non remplis)       |
 | 58–72 | Chargement ciblé espace privé (lectures par page, retrait snapshot)    | **LIVRÉES** (étapes 58–72 impliquées et compilent ; `pnpm run check`/`build` OK)                                                      |
 | 73    | Tests des DTO, comptages, refus de rôle                                | **PLANIFIÉE** (attribuée au Testeur par décision Chef Q-2026-11-25-02 ; non démarrée)                                                 |
+
+**État des étapes 74–113 au 2026-12-01 (après arbitrages client Q1–Q18) :**
+
+| Étape | Description                                                            | État / Alignement décisions                                                                                                           |
+| ----- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 74    | Correction DTO détail événement (A-01, D-01)                           | **ALIGNÉE** — DTO `EventDetailPageData` prescrit dans contrat §3.1                                                                    |
+| 75    | Correction RSVP agenda/accueil (A-02, D-02)                            | **ALIGNÉE** — `MemberEventPageItem` inclut `myResponse` + `responseSummary`                                                           |
+| 76    | Formulaires article création/édition (A-03)                            | **ALIGNÉE** — `ArticleFormPageData` ajouté contrat §3.1                                                                               |
+| 77    | Uploads R2 documents PDF (A-04, I-027, D-08)                           | **CONFIRMÉE OBLIGATOIRE V1** (Q3) — testable en local seulement (Q4)                                                                  |
+| 78    | Uploads R2 photos album + WebP (A-04, A-10, D-08)                      | **CONFIRMÉE OBLIGATOIRE V1** (Q3) — testable en local seulement (Q4)                                                                  |
+| 79    | Uploads R2 photo profil (A-04, A-06, D-08)                             | **CONFIRMÉE OBLIGATOIRE V1** (Q3) — testable en local seulement (Q4)                                                                  |
+| 80    | Notifications OneSignal réel + abonnements (A-05, A-14, D-09)          | **CONFIRMÉE OBLIGATOIRE V1** (Q3)                                                                                                     |
+| 81    | Suppression compte parcours complet (A-06)                             | **CONFIRMÉE OBLIGATOIRE V1** (Q3)                                                                                                     |
+| 82    | TLS PostgreSQL vérification certificat (A-07)                          | **ALIGNÉE** (Q13) — `rejectUnauthorized: true` local + CA ; documenter Hyperdrive séparément                                           |
+| 83    | Dashboard filtre dates avant LIMIT (A-08)                              | **ALIGNÉE**                                                                                                                           |
+| 84    | Données publiques source unique Neon (A-09, A-19)                      | **ALIGNÉE** (Q11) — `lib/data/` retiré, loaders publics sur Neon                                                                      |
+| 85    | Page médias publique implémentation (A-10)                             | **ALIGNÉE** (Q12) — galerie publique R2, testable local (Q4)                                                                          |
+| 86    | Jour Europe/Paris source unique (A-11, A-22, D-09)                     | **ALIGNÉE** (Q14) — `TODAY` supprimé, `parisToday()` recalculé + `app.today_paris()` SQL                                               |
+| 87    | R2 bindings alignement noms (A-12, D-08, I-027, R-012)                 | **ALIGNÉE** (Q4) — `wrangler.local.jsonc` R2 actif, `wrangler.jsonc` R2 inactif prod ; point de contrôle client activation R2 prod   |
+| 88    | Sitemap URLs publiques réelles (A-19, A-09)                            | **ALIGNÉE**                                                                                                                           |
+| 89    | Invitation TTL 1 h alignement brief (A-33, D-05)                       | **ALIGNÉE** (Q2) — `expires_at = now() + 3600_000` ; nettoyage jetons test                                                            |
+| 90    | Réinitialisation mot de passe parcours complet (A-37, D-07)            | **ALIGNÉE**                                                                                                                           |
+| 91    | Connexion conservation `redirectTo` (A-38)                             | **ALIGNÉE**                                                                                                                           |
+| 92    | Origine invitation URL canonique serveur (A-16)                        | **ALIGNÉE** (Q16) — `BETTER_AUTH_URL`                                                                                                 |
+| 93    | Échappement HTML noms e-mails (A-15)                                   | **ALIGNÉE** (Q17) — `escapeHtml(user.name)`                                                                                           |
+| 94    | Limite taille corps JSON/multipart (A-35)                              | **ALIGNÉE** (Q15) — 1 Mo JSON / 500 Ko form                                                                                           |
+| 95    | Nettoyage fichiers parasites (A-36)                                    | **ALIGNÉE**                                                                                                                           |
+| 96    | Contrainte unique chef/pupitre (A-17)                                  | **NOUVELLE MIGRATION 0009** (Q5) — nettoyage doublons + index unique partiel                                                          |
+| 97    | Singleton `storage_usage` (A-18)                                       | **NOUVELLE MIGRATION 0010** (Q6) — clé constante + contrainte `CHECK`                                                                 |
+| 98    | Agrégats RSVP via fonction SQL (A-13)                                  | **ALIGNÉE**                                                                                                                           |
+| 99    | Politique notifications masquer UUID destinataires (A-14)              | **ALIGNÉE**                                                                                                                           |
+| 100   | Overview chargement indépendant notifications/documents (A-25)         | **ALIGNÉE**                                                                                                                           |
+| 101   | Compteur notifications pupitre filtrage explicite (A-26)               | **ALIGNÉE**                                                                                                                           |
+| 102   | Niveau musicien contrat nullable unifié (A-28)                         | **ALIGNÉE**                                                                                                                           |
+| 103   | Polices / priorités images / meta description (A-29, A-30, A-31)       | **ALIGNÉE**                                                                                                                           |
+| 104   | Nettoyage modules vides / `gitkeep` (A-32)                             | **ALIGNÉE**                                                                                                                           |
+| 105   | RLS `can_view_presence` contrôle rôle (SEC-RLS-E01)                    | **ALIGNÉE**                                                                                                                           |
+| 106   | RLS `create_event` avec `p_location` (SEC-RLS-M02)                     | **ALIGNÉE**                                                                                                                           |
+| 107   | RLS `invitation_pupitres` REVOKE DELETE (SEC-RLS-F01)                  | **ALIGNÉE**                                                                                                                           |
+| 108   | RLS `pupitre` sans ciblage refusé (SEC-RLS-F02)                        | **ALIGNÉE**                                                                                                                           |
+| 109   | RLS `cancelled_by` protégé (SEC-RLS-F03)                               | **ALIGNÉE**                                                                                                                           |
+| 110   | RLS `events_insert` vérifie `created_by` (SEC-RLS-F04)                 | **ALIGNÉE**                                                                                                                           |
+| 111   | RLS assertion `session_user = bagad_app` (SEC-RLS-F05)                 | **ALIGNÉE**                                                                                                                           |
+| 112   | RLS `profile_pupitres_select` restreindre `is_chef` (SEC-RLS-F06)      | **TRANCHÉE 2026-12-02 — option A (statu quo `0002`)** : « le rang de chacun est visible entre membres » ; `app.is_chef_of` (0011) seule voie dans le code ; policy inchangée ; étape 125 = doc + matrice SQL |
+| 113   | Instantanés `drizzle/meta/` manquants (SEC-RLS-F07)                    | **ALIGNÉE**                                                                                                                           |
+
+**État des étapes 114–125 au 2026-12-02 (détail ci-dessous) :** migration `0013_articles_public_model` (A1 + A2, étape 114), fonctions lecture publique repli fr + `app.public_authors` (115), loaders publics alignés + DTO `PublicArticle` (116), TLS `src/lib/db/index.ts` A3.1 révisée et autorisée (117), **étape 118 ABANDONNÉE** (`.env.example` retiré — décision client 2026-12-02 : `.env` et `.dev.vars` sont écrits manuellement), `image-size` 2.3.0 A3.2 (**119 LIVRÉE**), `@sveltejs/kit` 2.70.4 B2 (**120 LIVRÉE**), limites de corps applicative Q15 (121), snapshots Drizzle `0005`–`0012` (122), composants publics guards nullables (123), `pnpm run check` + `build` (124). **Étape 125 (Q18) PLANIFIÉE 2026-12-02 — option A retenue** (« le rang de chacun est visible entre membres ») : documentation + matrice SQL par rôle uniquement, aucun changement code/base, pas de migration `0014`. B1 : R2 prod inactif en V1, activation en V1.1. B2 : risque 66 vulnérabilités transitives accepté pour l'agent sécurité.
+
+| Étape | Description                                                                                                                                           | État                    |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| 114   | Migration `0013_articles_public_model` (A1 + A2, 2026-12-02) : colonnes `category`, `image_url`, `image_alt` (nullables) + colonnes i18n M1 (`title_en/br`, `excerpt_en/br`, `content_en/br`, repli `COALESCE` fr, fr = colonnes existantes) + vue `app.public_authors(id, first_name, last_name)` + `src/lib/db/schema.ts` + seed `category`/`image_*` depuis données statiques supprimées | PLANIFIÉE (B) |
+| 115   | Fonctions backend lecture publique : paramètre `lang`, repli `COALESCE(NULLIF(col_lang, ''), col_fr)`, `app.public_authors` remplace la jointure directe `profiles` côté public ; jamais de valeur vide servie | PLANIFIÉE (B) |
+| 116   | Loaders publics alignés (`accueil`, `agenda`, `articles`, `articles/[slug]`, `media`) + DTO `PublicArticle` définitif ; `lang` validé par `isLang` ; seul `fr` publié pour l'instant (en/br structurels, contenu ajouté par l'admin ultérieurement) | PLANIFIÉE (F) |
+| 117   | Correction TLS `src/lib/db/index.ts` (A3.1, autorisée 2026-12-02) : import `buildPgClientConfig` (`src/lib/server/pg-tls.ts`), retrait `ssl: { rejectUnauthorized: false }`, commentaires restaurés ; suppression du doublon `src/lib/server/db-connection.ts` si pertinent | PLANIFIÉE (B) |
+| 118   | ~~`.env.example` : variables serveur (Neon `DATABASE_URL`, Better Auth, OneSignal, Resend, Turnstile, buckets R2)~~ — **ABANDONNÉE par décision client du 2026-12-02** : le client écrit lui-même `.env` et `.dev.vars` à la main (`.dev.vars` = `wrangler dev` uniquement) ; aucun agent ne crée ni ne modifie de fichier d'environnement (règle §2.4). Le numéro est **conservé** pour ne pas casser les renvois des autres documents ; il n'est **pas** réutilisé. | ABANDONNÉE (2026-12-02) |
+| 119   | Lot mainteneur : `image-size` 2.1.0 → **2.3.0 exact** (A3.2) en `dependencies`, import racine uniquement, aucune autre dépendance ; **exige Node >= 22** | **LIVRÉE 2026-12-02** (`2.3.0` installé, `pnpm install --frozen-lockfile` + `build` OK) |
+| 120   | Lot mainteneur : `@sveltejs/kit` 2.61.1 → **2.70.4**, épinglé **sans `^`**, en `devDependencies` (B2 ; corrige 4 High ; 3 Critical Kit 3.x reportés V2 ; 66 vulnérabilités transitives = risque accepté consigné pour l'agent sécurité) | **LIVRÉE 2026-12-02** (`2.70.4` installé, `build` OK, `check` inchangé) |
+| 121   | Limites de corps applicative (Q15) : `POST /api/member/action` 1 Mo JSON + route contact 500 Ko multipart ; refus précoce `413` `payload_too_large` ; lecture streaming avec compteur d'octets ; `Content-Length` déclaré excessif refusé tôt | PLANIFIÉE (F) |
+| 122   | Snapshots Drizzle `drizzle/meta/` manquants depuis `0005` : générer `0005`–`0012`, trier `_journal.json` par `idx` croissant, un instantané par `idx` (le dernier) | PLANIFIÉE (B/M) |
+| 123   | Composants publics : guards nullables (`category`, `imageUrl`, `imageAlt`, `og:image`) ; affichage carte avec image/catégorie ; rien affiché si absent, aucune valeur inventée | PLANIFIÉE (F) |
+| 124   | `pnpm run check` 0 erreur (+ correction des 23 erreurs `src/routes/**` si présentes) + `pnpm run build`, exécutés sur **Node >= 22** (22.16.0 local / CI Node 22 — §5.1) | PLANIFIÉE (F+B) |
+| 125   | Q18 — EN ATTENTE D'ARBITRAGE CLIENT : si B → migration `0014_profile_pupitres_is_chef_masking` + réécriture des 6 lectures (`shell.ts`, `profile.ts`, `pupitre.ts`, `adminMembers.ts`, `commands.ts`, `notifications.ts`) via fonctions `app.*` SECURITY DEFINER + privilèges colonne ; si A → statu quo `0002`, risque résiduel documenté ; si C → policy `app.shares_pupitre` | NON PLANIFIÉE (bloquée par arbitrage client) |
 
 ## 1. Besoin (2 phrases max)
 
@@ -82,7 +151,7 @@ Le client demande de reprendre le projet à son état réel et de le mener jusqu
 | Lecteur audio                                                                                                 | Aucune piste fournie (Q-2026-11-09-03) ; l'état vide honnête est conservé.                                                                                                                                                                                                                |
 | Contenus éditoriaux à valider (accueil, Formation, Bagad, partenaires, mentions légales)                      | Dépendent de Q-2026-11-09-02, Q-2026-11-10-01 à -06, -08 et Q-2026-11-11-01 : validation du bureau, pas du code.                                                                                                                                                                          |
 | Montées de version **majeures**                                                                               | Risque de régression élevé sans valeur fonctionnelle ; traitées comme dette différée (§2.1.1 et §8), jamais comme étape de cette session.                                                                                                                                                 |
-| Montées de version **mineures/patch** constatées par l'audit du 2026-11-18 (hors paquets des étapes 50 et 51) | Elles sont réelles mais un `pnpm install` libre en ferait bouger une trentaine d'un coup : le diff du verrou deviendrait inattribuable. Traitées par lots ultérieurs, après l'étape 47 (§8).                                                                                              |
+| Montées de version **mineures/patch** constatées par l'audit du 2026-11-18 (hors paquets des étapes 50, 51, 119 et 120) | Elles sont réelles mais un `pnpm install` libre en ferait bouger une trentaine d'un coup : le diff du verrou deviendrait inattribuable. Traitées par lots ultérieurs, après l'étape 47 (§8).                                                                                              |
 | Migration des traductions vers `svelte-i18n`                                                                  | **Hors périmètre de ce plan.** Le paquet reste conservé ; les dictionnaires typés `fr`/`en`/`br` demeurent le mécanisme utilisé par le site public. Aucune migration de traduction n'est prévue.                                                                                          |
 | **Icônes** : installation de `lucide-svelte` ou migration du paquet d'icônes                                  | **Sans objet — déjà satisfait.** `@lucide/svelte` 1.71.0 est installé et utilisé ; `lucide-svelte` est l'ancien nom déprécié (2026-11-10) et n'existe que dans `src/autre/`. Décision client du 2026-11-18 : aucune installation, aucune migration (`docs/questions.md` D-2026-11-18-08). |
 
@@ -92,7 +161,7 @@ Sept majeures sont publiées et **volontairement différées** : aucune n'apport
 
 | Paquet                                                             | Verrouillé le 2026-11-18 | Majeure disponible        | Contrainte qui interdit la montée en session                                                                                                               |
 | ------------------------------------------------------------------ | ------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sveltejs/kit`                                                    | 2.61.1                   | **3.3.1**                 | peer `svelte ^5.57.1` + `vite ^8.0.12` : entraîne un lot Svelte/Kit/adaptateur, hors périmètre.                                                            |
+| `@sveltejs/kit`                                                    | 2.61.1 (2.70.4 depuis le 2026-12-02) | **3.3.1**                 | peer `svelte ^5.57.1` + `vite ^8.0.12` : entraîne un lot Svelte/Kit/adaptateur, hors périmètre.                                                            |
 | `@sveltejs/adapter-cloudflare`                                     | 7.2.10                   | **8.0.3**                 | exige `@sveltejs/kit ^3.0.0-next.0` : **interdite** tant que Kit reste en 2.                                                                               |
 | `typescript`                                                       | 6.0.3                    | **7.0.2**                 | portage natif ; ferait bouger `svelte-check` et `typescript-eslint` en pleine session.                                                                     |
 | `vitest` (+ `@vitest/browser-playwright`, `vitest-browser-svelte`) | 4.1.7 / 4.1.7 / 2.1.1    | **5.1.1 / 5.1.1 / 3.1.0** | chaîne solidaire ; l'étape 45 repose dessus.                                                                                                               |
@@ -113,7 +182,7 @@ Sept majeures sont publiées et **volontairement différées** : aucune n'apport
 | **Autorisations vérifiées deux fois** : fonctions pures `src/lib/member/permissions.ts` + politiques RLS                                 | Défense en profondeur (`AGENTS.md` §2, `docs/database.md` §2). Masquer un bouton n'est jamais une protection.                                                                                                                                                                                                                                                                                                                                                                     |
 | **Rôles lus uniquement dans `profiles.role`** (ENUM `app_role`), statut dans `profiles.account_status`                                   | Règle de sécurité ; testé par les guards.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Contexte RLS : `withUserContext(profileId, cb)` → transaction + `set_config('app.profile_id', ..., true)`                                | Le contexte est local à la transaction et ne fuit pas sur une connexion Hyperdrive réutilisée.                                                                                                                                                                                                                                                                                                                                                                                    |
-| Stockage : buckets figés `R2_PUBLIC` / `R2_PRIVATE`, aucun objet privé servi par URL publique, **aucune URL signée**                     | Décision Q-2026-11-08-04 ; les objets privés passent par `GET /api/files/private/...` après guard.                                                                                                                                                                                                                                                                                                                                                                                |
+| Stockage : bindings Workers figés `R2_PUBLIC` / `R2_PRIVATE` (à ne pas confondre avec les clés d'environnement `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE`, §2.4), aucun objet privé servi par URL publique, **aucune URL signée**                     | Décision Q-2026-11-08-04 ; les objets privés passent par `GET /api/files/private/...` après guard.                                                                                                                                                                                                                                                                                                                                                                                |
 | Images : original stocké dans R2, variantes produites **à la diffusion** par Cloudflare Image Resizing (400×400, 2000×2000)              | Décision Q-2026-11-08-03 ; `sharp` est un binaire natif, inutilisable sur Workers. Aucune conversion WebP côté serveur.                                                                                                                                                                                                                                                                                                                                                           |
 | Validation de taille d'image : lecture d'en-tête (paquet pur JS, §7) plutôt qu'un décodeur natif                                         | Les contrôles 15 Mo / 6000×6000 / PDF 20 Mo doivent être faits côté serveur, avant écriture R2.                                                                                                                                                                                                                                                                                                                                                                                   |
 | i18n public : dictionnaires typés `fr`/`en`/`br` dans `src/lib/i18n/`                                                                    | Le paquet `svelte-i18n` est conservé dans les dépendances ; les dictionnaires restent le mécanisme utilisé. Le type `Dictionary` vérifie la complétude à la compilation ; locale portée par `[lang=lang]`, repli `fr`. Aucune chaîne localisée en dur dans un composant public ; espace adhérents et authentification en français.                                                                                                                                                |
@@ -133,7 +202,7 @@ Sept majeures sont publiées et **volontairement différées** : aucune n'apport
 | Déploiement : Preview = Hyperdrive `bagad-dev` → Neon `test` ; Production = `bagad-prod` → Neon `production`                             | Décisions Q-2026-11-14-01 ; secrets séparés par environnement, `.env` local limité au développement.                                                                                                                                                                                                                                                                                                                                                                              |
 | ORM et migrations : **`drizzle-orm` 0.45.4 + `drizzle-kit` 0.31.11** (montée préalable, étape 50)                                        | Ce sont les versions exigées par les peers de `better-auth` 1.7 (`drizzle-orm ^0.45.2`, `drizzle-kit >=0.31.4`) ; l'adaptateur utilisé dans `src/lib/server/auth.ts` est précisément celui couvert par ce peer. Les peers sont `optional`, donc l'écart était **silencieux** : le corriger est un préalable, pas un confort (audit du 2026-11-18, §1).                                                                                                                            |
 | `@better-auth/infra` : **retiré** de `package.json` (étape 51)                                                                           | Aucun import dans `src/`, `scripts/`, `tests/`, `.github/` ; c'est la **seule** source du peer `zod >=4.1.12` non satisfait. Le retirer fait maigrir le graphe sans toucher une ligne de code. Le `zod` 4 transitif reste présent (via `better-call`) : il reste neutralisé par `ssr.noExternal`, **sans aucun `override`**.                                                                                                                                                      |
-| `image-size` : **2.1.0 exact**, import de la racine uniquement (étape 51)                                                                | Seule API compatible Workers : la racine ne charge aucun module Node, contrairement au sous-chemin `image-size/fromFile` qui est interdit. Version épinglée pour que la compatibilité Workers ne dérive pas silencieusement.                                                                                                                                                                                                                                                      |
+| `image-size` : **2.3.0 exact**, import de la racine uniquement (étape 119 ; 2.1.0 auparavant, étape 51)              | Seule API compatible Workers : la racine ne charge aucun module Node, contrairement au sous-chemin `image-size/fromFile` qui est interdit. Version épinglée pour que la compatibilité Workers ne dérive pas silencieusement. **2.3.0 exige Node >= 22** (§5.1).                                                                                                                                                                                                                     |
 | `resend` : **4.8.0 conservé**, majeure 6 **différée**                                                                                    | `emails.send({ from, to, subject, html, text, replyTo })` est identique en 4 et 6 ; le seul gain (retrait de React du graphe) ne vaut pas une majeure en session. Reporté avec les sept majeures du §2.1.1.                                                                                                                                                                                                                                                                       |
 
 ### 2.3 Lots backend / frontend et points de jonction
@@ -162,6 +231,26 @@ Les points suivants décrivent le mécanisme de traduction actuellement utilisé
 | **Source de la locale**        | **Segment de route `[lang=lang]`** (`src/params/lang.ts`), repli **`fr`**                        | Une seule URL par langue, partageable, indexable ; `canonical` et `hreflang` calculables sans ambiguïté           |
 | **Détection navigateur**       | **Interdite** (`getLocaleFromNavigator`, `Accept-Language`, cookie de langue)                    | SSR sur Workers et hydratation rendent **la même langue pour la même URL**                                        |
 | **`%lang%` de `src/app.html`** | **Conservé tel quel** (`transformPageChunk` dans `hooks.server.ts`)                              | Le `lang` est présent dans le HTML brut, avant hydratation                                                        |
+
+### 2.4 Environnement — `.env` et `.dev.vars` (décision client 2026-12-02)
+
+Cette règle **prévaut sur toute autre mention d'environnement** dans ce plan. Elle ne concerne aucun secret : elle fixe seulement qui a le droit de toucher aux fichiers.
+
+| Règle | Contenu opposable |
+| ----- | ----------------- |
+| **Fichiers autorisés** | **Deux seulement**, à la racine : `.env` et `.dev.vars`, avec un **jeu de clés identique**. Aucun autre fichier d'environnement n'existe : `.env.example`, `.env.local`, `.env.test` sont **interdits** (l'ancienne étape 118 « `.env.example` » est **ABANDONNÉE**). |
+| **Qui les écrit** | **Le client, manuellement, hors chaîne d'agents.** Aucun agent ne crée, ne modifie, ne complète ni ne régénère ces deux fichiers. Aucune fiche agent n'est élargie pour cela. |
+| **`.dev.vars`** | **Usage manuel uniquement** (`wrangler dev`). Jamais lu, cité, recopié ni exposé par un agent, dans quelque livrable que ce soit. |
+| **Secrets** | Aucune valeur secrète recopiée dans un rapport, un journal, une réponse, un test ou un commit. Les documents ne nomment que les **clés**. |
+| **`DATABASE_URL_PRODUCTION`** | **Inutilisable** tant que la mise en production n'est pas explicitement autorisée par le client. Seule la branche Neon `test` (`DATABASE_URL`) est accessible. |
+| **Contrôle avant release** | Le déployeur vérifie la **présence et la complétude** de `.env` (clés ci-dessous) avant toute mise en production — **sans en lire les valeurs** au-delà de la présence de la clé. |
+
+**Clés du jeu d'environnement** (noms seuls, aucune valeur) : `DATABASE_URL` (branche Neon `test`), `DATABASE_URL_APP`, `DATABASE_URL_PRODUCTION` (**interdite**), `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`, `BETTER_AUTH_API_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CONTACT_EMAIL`, `CONTACT_FROM`, `RESEND_API_KEY`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, `SEED_USER_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, **`R2_BUCKET_PUBLIC`**, **`R2_BUCKET_PRIVATE`**.
+
+> **À ne pas confondre — deux objets distincts, signalé au Chef :**
+> - **Variables d'environnement** (`.env` / `.dev.vars`) : `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE` (et non `R2_PUBLIC` / `R2_PRIVATE`).
+> - **Bindings Cloudflare Workers** (lus par le code `src/lib/server/blobs.ts` et `src/lib/server/files.ts`, déclarés dans `wrangler*.jsonc`) : `R2_PUBLIC` / `R2_PRIVATE` — ce sont des bindings, pas des variables d'environnement.
+> L'écart actuel (`wrangler.jsonc` déclare `PUBLIC_STORAGE` / `PRIVATE_FILES`, le code attend `R2_PUBLIC` / `R2_PRIVATE`) est **déjà couvert par l'étape 87** et n'est pas résolu par cette révision. Les mentions de bindings de ce plan restent donc `R2_PUBLIC` / `R2_PRIVATE` : les renommer en `R2_BUCKET_*` rendrait le plan faux vis-à-vis du code.
 
 ## 3. Étapes backend (dev-backend)
 
@@ -227,9 +316,9 @@ Les points suivants décrivent le mécanisme de traduction actuellement utilisé
 
 ### Étape 46 : Mise en production — Hyperdrive `bagad-prod`, Neon `production`, secrets
 
-- **Livrable** : Configuration Cloudflare Production (Hyperdrive `bagad-prod` → Neon `production`, secrets Resend/Turnstile/OneSignal/R2) ; déploiement Pages branche `production` ; vérification guards/RLS sur `production`
-- **Testable** : Site accessible sur domaine production ; espace adhérents fonctionnel ; RLS efficace ; logs sans erreur critique
-- **Dépend de** : Étapes 36–45 ; **Q-2026-11-30-01** : déploiement V1 avec ou sans R2 activé en production (arbitrage client requis)
+- **Livrable** : Configuration Cloudflare Production (Hyperdrive `bagad-prod` → Neon `production`, secrets Resend/Turnstile/OneSignal) ; déploiement Pages branche `production` ; vérification guards/RLS sur `production`. **R2 NON activé en production (décision B1, 2026-12-02)** : bindings `R2_PUBLIC`/`R2_PRIVATE` déclarés dans `wrangler.jsonc` mais inactifs ; les parcours upload (étapes 77–79, 84) sont livrés **fonctionnels en local/test uniquement** (`wrangler.local.jsonc`). **Contraintes d'environnement à vérifier avant release** : `NODE_VERSION` Cloudflare Pages **>= 22** (contrainte `image-size` 2.3.0, §5.1) ; **présence** des clés de `.env` contrôlée par le déployeur **sans en lire les valeurs** (§2.4 — fichier écrit manuellement par le client, aucun agent ne le modifie)
+- **Testable** : Site accessible sur domaine production ; espace adhérents fonctionnel ; RLS efficace ; logs sans erreur critique ; parcours R2 documentés « indisponibles en prod V1 » (point de contrôle client **« activation R2 prod » déplacé en V1.1** — Q4 complétée 2026-12-02)
+- **Dépend de** : Étapes 36–45 ; **Q-2026-11-30-01** + **B1 (2026-12-02)** : déploiement V1 **sans** R2 prod
 
 ### Étape 47 : Assainissement dépendances (Dependabot, verrou)
 
@@ -373,25 +462,42 @@ Aucune montée de version mineure/patch n'est installée par les développeurs. 
 
 ## 5. Packages (table de gouvernance)
 
-| Package                    | Usage                  | Raison                                                                      | Alternative        | Statut                      |
-| -------------------------- | ---------------------- | --------------------------------------------------------------------------- | ------------------ | --------------------------- |
-| `@sveltejs/kit`            | Framework              | SvelteKit 2.61.1 (majeure 3 différée)                                       | —                  | Verrouillé 2.61.1           |
-| `@sveltejs/adapter-cloudflare` | Déploiement          | 7.2.10 (majeure 8 requiert Kit 3)                                           | —                  | Verrouillé 7.2.10           |
-| `better-auth`              | Authentification       | 1.7.x (peer Drizzle ^0.45.2)                                                | —                  | ~1.7.18                     |
-| `drizzle-orm`              | ORM                    | 0.45.4 (peer Better Auth)                                                   | —                  | **0.45.4 (étape 48)**       |
-| `drizzle-kit`              | Migrations             | 0.31.11 (peer Better Auth)                                                  | —                  | **0.31.11 (étape 48)**      |
-| `pg` + `drizzle-orm/node-postgres` | Driver DB        | Hyperdrive + Neon (décision Q-2026-11-08-01)                                | `neon-serverless`  | Installé                    |
-| `@lucide/svelte`           | Icônes                 | 1.71.0 installé, utilisé ; `lucide-svelte` déprécié                         | —                  | **Installé, conservé**      |
-| `svelte-i18n`              | i18n (inactif)         | Conservé dans deps ; dictionnaires typés `fr`/`en`/`br` restent le mécanisme | —                  | **Conservé, non câblé**     |
-| `resend`                   | E-mails                | 4.8.0 (majeure 6 différée)                                                  | —                  | 4.8.0                       |
-| `image-size`               | Validation images      | 2.1.0 exact (import racine, compatible Workers)                             | `sharp` (natif)    | **2.1.0 exact (étape 49)**  |
-| `leaflet`                  | Carte contact          | Confirmé par mainteneur                                                     | —                  | Installé                    |
-| `zod`                      | Validation             | 3.x via `better-call` ; 4 transitif neutralisé                              | —                  | Transitif, non direct       |
-| `@better-auth/infra`       | —                      | **Retiré** (seule source peer `zod` >=4.1.12 non satisfait)                 | —                  | **Retiré (étape 49)**       |
-| `@vitest/browser-playwright` | Tests E2E           | Chaîne solidaire Vitest 4 (majeure 5 différée)                              | —                  | Verrouillé 4.1.7            |
-| `@cloudflare/workers-types` | Types Workers        | 4.20260702.1 (majeure 5 couplée à adaptateur)                               | —                  | Verrouillé                  |
-| `prettier-plugin-svelte`   | Formatage              | 3.5.2 (majeure 4 différée)                                                  | —                  | Verrouillé                  |
-| `sharp`                    | —                      | **Interdit** (binaire natif, inutilisable sur Workers)                      | `image-size` + Image Resizing | **Non installé**     |
+> **Mise à jour 2026-12-02** — alignement sur `package.json` / `pnpm-lock.yaml` réels (mises à jour installées : `image-size` 2.3.0, `@sveltejs/kit` 2.70.4) et décision client 2026-11-20 (svelte-i18n abandonné). Les versions indiquées sont les **versions verrouillées** (lockfile), non les planchers de plage.
+
+| Package                          | Usage                   | Raison                                                                                     | Alternative           | Statut                          |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------ | --------------------- | ------------------------------- |
+| `@sveltejs/kit`                  | Framework               | SvelteKit **2.70.4 épinglé sans `^`**, en `devDependencies` (2.61.1 → 2.70.4, mineure 2.x, décision B2 2026-12-02 : corrige 4 High ; majeure 3.3.1 différée V2 avec les 3 Critical) | —                     | **2.70.4 INSTALLÉ le 2026-12-02 — étape 120 LIVRÉE** (`pnpm install --frozen-lockfile` + `build` OK) |
+| `@sveltejs/adapter-cloudflare`   | Déploiement             | 7.2.10 (majeure 8.0.3 requiert Kit 3)                                                      | —                     | Verrouillé 7.2.10               |
+| `better-auth`                    | Authentification        | 1.7.x (peer Drizzle ^0.45.2) — plage resserrée à `~1.7.18`                                | —                     | ~1.7.18                         |
+| `drizzle-orm`                    | ORM                     | 0.45.4 (peer Better Auth 1.7 exige ^0.45.2)                                                | —                     | **0.45.4 (étape 48 ✅)**        |
+| `drizzle-kit`                    | Migrations              | 0.31.11 (peer Better Auth 1.7 exige >=0.31.4)                                              | —                     | **0.31.11 (étape 48 ✅)**       |
+| `pg` + `drizzle-orm/node-postgres` | Driver DB             | Hyperdrive + Neon (décision Q-2026-11-08-01)                                               | `neon-serverless`     | Installé (8.23.1 / 4.1.1)       |
+| `@lucide/svelte`                 | Icônes                  | 1.71.0 installé, utilisé ; `lucide-svelte` déprécié (2026-11-10) ; épinglé sans `^`       | —                     | **Installé, conservé (1.71.0)** |
+| `svelte-i18n`                    | i18n (inactif)          | **Installé en `dependencies` v4.0.1 (étape 52) — décision client 2026-11-20 : abandonné** | Dictionnaires typés   | **À RETIRER (Option A)** — action mainteneur : `pnpm remove svelte-i18n` (supprime aussi `esbuild@0.19.12` et ~51 paquets CLI transitifs). Aligné sur décision client. |
+| `resend`                         | E-mails                 | 4.8.0 (majeure 6.38.1 disponible, différée §2.1.1 — gain graphe seulement)                | —                     | 4.8.0 (verrouillé)              |
+| `image-size`                     | Validation images       | **2.3.0 exact** (import racine uniquement, compatible Workers) ; **exige `engines.node >= 22`**      | `sharp` (natif)       | **2.3.0 INSTALLÉ le 2026-12-02 — étape 119 LIVRÉE** (`dependencies`, A3.2 ; 2.1.0 avant le lot, étape 49 ✅) |
+| `leaflet`                        | Carte contact           | 1.9.4 confirmé utilisé (page Contact, `Map.svelte`, import dynamique `onMount`)            | —                     | Installé 1.9.4 (stable, 2.0 β)  |
+| `zod`                            | Validation              | 3.x via `better-call` ; 4.6.7 transitif neutralisé par `ssr.noExternal`                   | —                     | Transitif, non direct           |
+| `@better-auth/infra`             | —                       | **Retiré** (seule source peer `zod` >=4.1.12 non satisfait, aucun import)                 | —                     | **Retiré (étape 49 ✅)**        |
+| `@vitest/browser-playwright`     | Tests E2E               | Chaîne solidaire Vitest 4 (majeure 5.1.1 différée §2.1.1)                                 | —                     | Verrouillé 4.1.7                |
+| `@cloudflare/workers-types`      | Types Workers           | 4.20260702.1 (majeure 5 couplée à adaptateur)                                              | —                     | Verrouillé                      |
+| `prettier-plugin-svelte`         | Formatage               | 3.5.2 (majeure 4.2.0 différée §2.1.1)                                                      | —                     | Verrouillé                      |
+| `sharp`                          | —                       | **Interdit** (binaire natif, inutilisable sur Workers)                                     | `image-size` + Image Resizing | **Non installé**           |
+| `playwright`                     | Tests E2E (navigateur)  | 1.60.0 verrouillé (plan citait 1.59 obsolète) ; 1.65.1 dispo avec chaîne Vitest 5        | —                     | Verrouillé 1.60.0               |
+| `@playwright/test`               | Tests E2E (runner)      | Non listé séparément (inclus dans `playwright`)                                            | —                     | —                               |
+| `@lhci/cli`                      | CI Lighthouse           | 0.13.0 installé en `dependencies` (build only)                                             | —                     | Installé                        |
+| `postgres`                       | Driver alternatif       | 4.1.1 (utilisé par `drizzle-orm` via `postgres` dialect optionnel)                         | `pg`                  | Installé                        |
+
+### 5.1 Versions verrouillées et contrainte Node (état au 2026-12-02)
+
+| Élément                | Valeur opposable                                                                                                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@sveltejs/kit`        | **`2.70.4`**, épinglé **sans `^`**, déclaré en `devDependencies`. Majeure 3.x **non installée** (décision client B2, reportée V2).                                                                                |
+| `image-size`           | **`2.3.0` exact**, déclaré en `dependencies`. Import racine (`image-size`) uniquement — aucun import profond, aucun `sharp`.                                                                                      |
+| **Node.js**            | **`>= 22` obligatoire** (contrainte `engines` de `image-size` 2.3.0). Poste local **22.16.0** ; CI sur **Node 22** ; `NODE_VERSION` Cloudflare Pages **à vérifier par le déployeur avant toute release** (étape 46). |
+| Règle de verrou        | `pnpm-lock.yaml` seul verrou ; `package-lock.json` interdit ; toute montée passe par un lot mainteneur distinct (§4).                                                                                            |
+
+> Toute exécution de `pnpm run check` ou `pnpm run build` sur Node < 22 est invalide : le résultat ne vaut pas preuve (étape 124).
 
 ---
 
@@ -409,17 +515,21 @@ Aucune montée de version mineure/patch n'est installée par les développeurs. 
 | 0001 | `backend_member_model`                                 | test    | Appliquée        | Additive, jamais modifiée       |
 | 0002 | `rls_policies`                                         | test    | Appliquée        | Additive, jamais modifiée       |
 | 0003 | `auth_profile_lookup`                                  | test    | Appliquée        | Additive, jamais modifiée       |
-| 0004 | (non utilisée / réservée)                              | —       | —                | —                               |
+| 0004 | `pupitre_slug`                                         | test    | Appliquée        | Additive, jamais modifiée       |
 | 0005 | `bureau_title`                                         | test    | Appliquée        | Additive, jamais modifiée       |
 | 0006 | `rls_hardening` (événements + présences + annuaire)    | test    | **Appliquée**    | Additive, **E01/M02 corrigés**  |
 | 0007 | `events_delete_policy_fix`                             | test    | **Appliquée**    | Additive, corrige `events_delete` via `can_manage_event` |
 | 0008 | `storage_quota_functions`                              | test    | **Appliquée**    | Additive, 3 fonctions quota     |
-| 0009 | `unique_chef_per_pupitre` (A-17)                       | test    | **PLANIFIÉE**    | Additive, index unique partiel  |
-| 0010 | `storage_usage_singleton` (A-18)                       | test    | **PLANIFIÉE**    | Additive, clé constante + contrainte |
-| 0011 | `articles_editorial_columns` (catégorie, image, alt)   | test    | **PLANIFIÉE**    | Additive, 3 colonnes nullables  |
-| 0012 | `media_album_caption_sort_date` (légendes, ordre, date) | test   | **PLANIFIÉE**    | Additive, colonnes manquantes   |
+| 0009 | `unique_chef_per_pupitre` (A-17, Q5)                   | test    | **APPLIQUÉE**    | Additive, index unique partiel `WHERE is_chef = true` + nettoyage doublons. **Incident documenté** : la première version du `DELETE` omettait le prédicat `is_chef` → perte des affectations sur `test`, réparée par `scripts/repair-profile-pupitres.mjs` ; prédicat rendu explicite (correctif 2026-12-01, voir `docs/database.md` §8) |
+| 0010 | `storage_usage_singleton` (A-18, Q6)                   | test    | **APPLIQUÉE**    | Additive, clé constante `00000000-0000-0000-0000-000000000001` + `CHECK` + migration données `test` |
+| 0011 | `rls_functions` (Q18, Q14, SEC-RLS-F06)                | test    | **APPLIQUÉE**    | Additive : `app.is_chef_of(p_pupitre)` + `app.today_paris()` `SECURITY DEFINER` ; **restriction de `profile_pupitres_select` GELÉE** (arbitrage 2026-12-02, étape 112) |
+| 0012 | `seed_public_data` (Q11, A-09)                         | test    | **APPLIQUÉE**    | Seed agenda + articles depuis les anciennes données statiques ; **fr uniquement** (A1, 2026-12-02) : aucune colonne en/br alimentée |
+| 0013 | `articles_public_model` (A1 + A2, 2026-12-02)          | test    | **APPLIQUÉE** (étape 114) | Additive : `category`, `image_url`, `image_alt` + colonnes i18n M1 (`title_en/br`, `excerpt_en/br`, `content_en/br`, fr = colonnes existantes) + vue `app.public_authors` + seed `category`/`image_*` depuis `git show HEAD~:src/lib/data/articles.ts` |
+| 0014 | **abandonnée** — `profile_pupitres_is_chef_masking` non créée | —   | **NON UTILISÉE** (décision 2026-12-02) | Q18 tranchée **option A** (statu quo `0002`, « le rang de chacun est visible entre membres ») : aucune migration, aucun privilège colonne, aucune réécriture de lectures ; le numéro 0014 reste libre |
 
-**Rappel absolu** : une migration appliquée n'est **jamais** modifiée. Toute correction passe par une nouvelle migration additive. `production` n'est touchée qu'après validation explicite du client, toujours après `test`.
+> **Correction 2026-12-02 (conflit C-2026-12-02-01) :** le tableau ci-dessus reprend l'**état réel du disque `drizzle/`** (`meta/_journal.json` : 0000–0013, `0013` = `articles_public_model` livrée). La version du 2026-11-30 réservait 0011/0012/0013 à d'autres objets ; le disque fait foi. Le prochain numéro libre est **`0014`** (la réservation Q18 est abandonnée : option A retenue le 2026-12-02, voir la ligne 0014).
+
+**Rappel absolu** : une migration appliquée n'est **jamais** modifiée. Toute correction passe par une nouvelle migration additive. `production` n'est touchée qu'après validation explicite du client, toujours après `test`. **Garde-fou destructeur (leçon de l'incident 0009, 2026-12-01)** : toute migration contenant un `DELETE` / `UPDATE` / `DROP` de données doit être **prévisualisée par le `SELECT` équivalent sur `test`** avant exécution (l'incident 0009 — `DELETE` sans prédicat `is_chef` — a supprimé toutes les affectations de `test`, réparées par `scripts/repair-profile-pupitres.mjs`) ; le prédicat de ciblage doit être explicite et commenté dans le fichier de migration.
 
 ---
 
@@ -429,7 +539,7 @@ Aucune montée de version mineure/patch n'est installée par les développeurs. 
 
 | Paquet                          | Actuel | Majeure | Pourquoi différée                                                           |
 | ------------------------------- | ------ | ------- | --------------------------------------------------------------------------- |
-| `@sveltejs/kit`                 | 2.61.1 | 3.3.1   | Lot Svelte/Kit/adaptateur, hors périmètre design figé                       |
+| `@sveltejs/kit`                 | 2.70.4 | 3.3.1   | Lot Svelte/Kit/adaptateur, hors périmètre design figé                       |
 | `@sveltejs/adapter-cloudflare`  | 7.2.10 | 8.0.3   | Exige Kit 3                                                                 |
 | `typescript`                    | 6.0.3  | 7.0.2   | Portage natif, ferait bouger `svelte-check`/`typescript-eslint`             |
 | `vitest` (+ navigateur)         | 4.1.7  | 5.1.1   | Chaîne solidaire, étape 45/68 repose dessus                                 |
@@ -606,11 +716,11 @@ Avant toute génération d'essai : trier `_journal.json` par `idx` croissant ; n
 - **Dépend de** : Étape 36 (table `account_deletion_requests`), étape 79 (suppression avatar R2)
 - **Contrat** : §7.9, §11 (`suspendProfile` + traitement admin), §12 (anonymisation réponses)
 
-#### Étape 82 (B) : TLS PostgreSQL — vérification certificat — A-07
+#### Étape 82 (B) : TLS PostgreSQL — vérification certificat — A-07 — **RÉVISÉE 2026-12-02 (A3.1 AUTORISÉE)**
 
-- **Livrable** : `src/lib/db/index.ts` et `src/lib/server/db-admin.ts` : `ssl: { rejectUnauthorized: true }` (ou CA explicite) pour connexion directe Neon ; documenter comportement Hyperdrive (termination TLS Cloudflare) séparément ; chemin local vs Cloudflare documenté dans `docs/database.md`
-- **Testable** : Connexion locale Neon `test` avec vérification CA OK ; pas de `rejectUnauthorized: false` en code versionné
-- **Dépend de** : Rien
+- **Livrable** : `src/lib/db/index.ts` **modifié** (autorisation client révisée 2026-12-02) : `connectDatabase` utilise **`buildPgClientConfig`** (`src/lib/server/pg-tls.ts`) — plus de `ssl: { rejectUnauthorized: false }` en code versionné ; `src/hooks.server.ts` importe `connectDatabase` depuis `$lib/db` ; `src/lib/server/db-connection.ts` (doublon durci) **supprimé** ; commentaires perdus restaurés. `db-admin.ts` inchangé (déjà sur `buildPgClientConfig`). Documenter Hyperdrive (terminaison TLS Cloudflare) séparément dans `docs/database.md` §1
+- **Testable** : `pnpm run check`/`build` OK ; `grep rejectUnauthorized` → seul `pg-tls.ts` ; connexion locale Neon `test` avec vérification certificat OK ; **vérification runtime Testeur** : le certificat est réellement présenté/vérifié (Neon direct local ; Hyperdrive sur Cloudflare)
+- **Dépend de** : Rien — **A-07 complètement couvert côté code** (plus de risque résiduel pour l'agent sécurité)
 - **Contrat** : `docs/database.md` §1 (matrice environnements) — documenter différence local/Cloudflare
 
 #### Étape 83 (B) : Dashboard — filtre dates avant LIMIT — A-08
@@ -643,9 +753,9 @@ Avant toute génération d'essai : trier `_journal.json` par `idx` croissant ; n
 
 #### Étape 87 (B) : R2 bindings — alignement noms — A-12, D-08, I-027, R-012
 
-- **Livrable** : `wrangler.jsonc` (production/git) : bindings R2 nommés `R2_PUBLIC` / `R2_PRIVATE` (conformes au code `blobs.ts`, `files.ts`) ; **R2 non activé en production** (Q-2026-11-30-01) ; `wrangler.local.jsonc` (local/test) : mêmes bindings **actifs** pour tests locaux ; `src/lib/server/blobs.ts` et `files.ts` lisent ces noms
-- **Testable** : Local/test : upload/download R2 fonctionnels ; Production : build passe, bindings déclarés mais R2 inactif (point de contrôle client)
-- **Dépend de** : Q-2026-11-30-01 (décision client reçue)
+- **Livrable** : `wrangler.jsonc` (production/git) : bindings R2 nommés `R2_PUBLIC` / `R2_PRIVATE` (conformes au code `blobs.ts`, `files.ts`) ; **R2 non activé en production** (Q-2026-11-30-01 + **B1 2026-12-02 : V1 déployée sans R2 prod, activation = point de contrôle V1.1**) ; `wrangler.local.jsonc` (local/test) : mêmes bindings **actifs** pour tests locaux ; `src/lib/server/blobs.ts` et `files.ts` lisent ces noms. **Ce sont des bindings Workers, distincts des clés d'environnement `R2_BUCKET_PUBLIC` / `R2_BUCKET_PRIVATE` (§2.4)**
+- **Testable** : Local/test : upload/download R2 fonctionnels ; Production V1 : build passe, bindings déclarés mais R2 inactif — parcours upload indisponibles en prod jusqu'à V1.1 (documenté, accepté par le client B1)
+- **Dépend de** : Q-2026-11-30-01 + B1 (2026-12-02)
 - **Contrat** : §10.1, §11 (`uploadObject`, `getObject`, `deleteObject`) ; `docs/media.md` harmoniser clés (`public/albums/` vs `public/events/` — E13)
 
 #### Étape 88 (B) : Sitemap — URLs publiques réelles — A-19, A-09 (partiel)
@@ -817,12 +927,12 @@ Avant toute génération d'essai : trier `_journal.json` par `idx` croissant ; n
 - **Dépend de** : Étape 52
 - **Contrat** : `equipe/SECURITE.md` §4.4, `docs/database.md` §1
 
-#### Étape 112 (B) : RLS — `profile_pupitres_select` restreindre `is_chef` — SEC-RLS-F06
+#### Étape 112 (B) : RLS — `profile_pupitres_select` et `is_chef` — SEC-RLS-F06 — **TRANCHÉE 2026-12-02 : option A (statu quo `0002`)**
 
-- **Livrable** : Décision architecture : exposer `is_chef` via fonction `SECURITY DEFINER` `app.is_chef_of` uniquement ; restreindre `profile_pupitres_select` à `(pupitre_id, profile_id)` pour membres ; ou documenter limite acceptée (hors `0006`)
-- **Testable** : Selon décision : Membre lit `profile_pupitres` → pas de colonne `is_chef` ; ou documentation explicite
-- **Dépend de** : Étape 52 ; **Question ouverte** dans `docs/questions.md` (2026-11-30 si non tranchée)
-- **Contrat** : `equipe/SECURITE.md` §4.4, `docs/database.md` §6
+- **Livrable** : la policy `profile_pupitres_select` de `0002` (`profile_id = app.current_profile_id() OR app.is_active()`) reste en vigueur **inchangée** — décision client « **le rang de chacun est visible entre membres** ». **Aucune migration `0014`**, aucun privilège colonne, aucune réécriture de lectures. `app.is_chef_of(p_pupitre)` `SECURITY DEFINER` (0011) reste la **seule voie sanctionnée dans le code** pour les vérifications serveur ; l'exposition UI de `isChef` d'autrui reste limitée à `getPupitrePage` (section membres) et `listAdminMembersPage`. La lisibilité SQL de `is_chef` par tout membre actif est un **comportement produit accepté** par le client ; note pour l'agent sécurité dans `equipe/SECURITE.md` (non bloquante). Étape 125 : documentation + matrice SQL par rôle sur `test`, aucun changement code/base
+- **Testable** : `app.is_chef_of` appelée par toutes les vérifications serveur ; `grep is_chef` dans les DTO → 0 occurrence hors `getPupitrePage`/`listAdminMembersPage` (projections autorisées, Q-2026-11-25-01)
+- **Dépend de** : Étape 52 ; arbitrage consigné dans `docs/questions.md` (Q18, section 2026-12-02)
+- **Contrat** : `equipe/SECURITE.md` §4.4, `docs/database.md` §6/§9, `equipe/CONTRAT_API.md` §12.8
 
 #### Étape 113 (B) : Instantanés `drizzle/meta/` manquants — SEC-RLS-F07
 
@@ -833,30 +943,111 @@ Avant toute génération d'essai : trier `_journal.json` par `idx` croissant ; n
 
 ---
 
-## 11.3 Questions ouvertes 2026-11-30 (arbitrages client requis)
+## 11.3 Questions 2026-11-30 — **TOUTES TRANCHÉES 2026-12-01**
 
-> Consignées dans `docs/questions.md` (section 2026-11-30). **L'architecte ne les tranche pas.**
+> Consignées dans `docs/questions.md` (section 2026-11-30). Décisions client intégrées ci-dessous. Les 5 questions 2026-11-20 (Q1–Q5) et les 10 éditoriales restent ouvertes.
 
-| # | Sujet | Conflit / Ambiguïté | Options | Recommandation architecte |
-|---|-------|---------------------|---------|---------------------------|
-| Q1 | Visibilité événement créé par chef (D-04) | `brief.md` §2 bis = `pupitre` vs décisions Q-A1/Q-A2 + contrat = `interne` + 1 pupitre | A : corriger brief → `interne` / B : revenir à `pupitre` / C : arbitrage client explicite | **A** (aligner sur décisions Q-A1/Q-A2 déjà validées) |
-| Q2 | TTL invitation 1 h vs 7 j (A-33, D-05) | Brief §3 = 1 h ; implémentation = 7 j ; jetons déjà émis sur `test` | A : aligner à 1 h + invalider jetons existants / B : aligner à 1 h + laisser expirer / C : migrer jetons (complexe) | **A** (cohérence brief + sécurité) |
-| Q3 | Périmètre V1 : uploads R2 + OneSignal + suppression compte (A-04, A-05, A-06) | Brief les rend obligatoires ; code = simulations | A : livrer vraiment (étapes 77–81) / B : retirer écrans propres / C : livrer partiel + documenter | **A** (brief = contrat produit) |
-| Q4 | Déploiement V1 avec/sans R2 activé production (A-12, D-08, Q-2026-11-30-01) | `wrangler.local.jsonc` = local/test avec R2 ; `wrangler.jsonc` = git/production **sans R2 activé** ; bindings noms `R2_PUBLIC`/`R2_PRIVATE` attendus | A : déployer V1 sans R2 production (parcours R2 testables local seulement) / B : attendre activation R2 production / C : activer R2 production maintenant | **Ouverte** — point de contrôle client (ne pas décider) |
-| Q5 | Contrainte unique chef/pupitre (A-17) | Doublons possibles sur `test` ; migration additive après nettoyage | A : nettoyer + contrainte / B : contrainte seulement (échec si doublons) | **A** (préalable nettoyage) |
-| Q6 | Singleton `storage_usage` (A-18) | Pas de contrainte singleton ; fonctions quota supposent ligne unique | A : clé constante + contrainte `CHECK` / B : `UNIQUE` sur clé technique | **A** (clé constante explicite) |
-| Q7 | Suppression événement par chef — cascade réponses (SEC-RLS-M03, Question 4 2026-11-20) | Perte irréversible réponses ; §12.2 prévoit anonymisation seulement à suppression compte | A : aucune restriction / B : interdire suppression événements passés / C : suppression à venir, annulation passés | **C** (cohérence conservation réponses) |
-| Q8 | Événements `pupitre` existants modifiables par chef (Question 1 2026-11-20) | 4 événements `pupitre` créés par chefs sur `test` ; Q-A2 interdit désormais | A : non modifiables / B : modifiables sans changer visibilité / C : campagne données → `interne` | **B** (si client confirme) |
-| Q9 | `can_view_event` branche `created_by` (Question 2 2026-11-20) | Lecture conserve branche créateur ; Q-A1 ne touche qu'à la gestion | A : conserver / B : aligner sur visibilité seule | **A** (ne pas masquer événement créé) |
-| Q10 | Chef multi-pupitres + événement multi-pupitres (Question 3 2026-11-20) | Q-A2 impose exactement 1 pupitre | A : statu quo / B : autoriser N pupitres dirigés / C : B sans changer visibilité | **A** (règle simple V1) |
-| Q11 | Source données publiques unique (A-09) | Neon `visibility=public`/publié vs statique provisoire | A : Neon seulement / B : statique provisoire validée / C : hybride | **A** (cohérence admin → public) |
-| Q12 | Page `/media` vide (A-10) | Route existe, page vide | A : implémenter galerie publique / B : retirer lien + route temporairement | **A** (si R2 livré) |
-| Q13 | TLS `rejectUnauthorized: false` (A-07) | Comportement Hyperdrive/Neon à vérifier ; documenter local vs Cloudflare | A : `true` local + documenter Hyperdrive / B : `false` maintenu si Hyperdrive l'impose | **A** (sécurité par défaut) |
-| Q14 | Clôture RSVP après minuit — `TODAY` figé (A-22) | Côté serveur aussi ; faire respecter par PostgreSQL ? | A : `parisToday()` à chaque appel + fonction SQL / B : contrainte SQL `CHECK` | **A** (application + base) |
-| Q15 | Limite corps JSON/multipart (A-35) | Pas de limite applicative sur `POST /api/member/action` ni contact | A : 1 Mo JSON / 500 Ko form / B : aligner sur limite Cloudflare | **A** (défense en profondeur) |
-| Q16 | Origine invitation depuis `url.origin` (A-16) | Risque `Host` non fiable | A : `BETTER_AUTH_URL` canonique / B : liste blanche origines | **A** (simplicité) |
-| Q17 | Échappement HTML noms e-mails (A-15) | `user.name` interpolé brut | A : `escapeHtml` systématique | **A** (sécurité) |
-| Q18 | `isChef` dans RLS `profile_pupitres_select` (SEC-RLS-F06) | Q-A5 fermé en façade seulement | A : fonction SECURITY DEFINER + restreindre policy / B : documenter limite acceptée | **A** (défense en profondeur) |
+| # | Sujet | Décision client | Conséquence plan / contrat |
+|---|-------|-----------------|----------------------------|
+| **Q1** | Visibilité événement chef (D-04) | **A** — `brief.md` §2 bis → `interne` + 1 pupitre | `brief.md` corrigé ; `normalizeInput()` déjà conforme ; contrat §9.8/§11.2/§12.1 aligné |
+| **Q2** | TTL invitation 1 h vs 7 j (A-33, D-05) | **A** — 1 h partout + nettoyage jetons `test` | `commands.ts` `expires_at = now() + 3600_000` ; `AdminInvitationsPage` libellés ; migration nettoyage si lignes |
+| **Q3** | Périmètre V1 uploads/OneSignal/suppression (A-04, A-05, A-06) | **A** — livrer vraiment (étapes 77–81) | Étapes 77–81 **confirmées obligatoires** V1 |
+| **Q4** | Déploiement V1 avec/sans R2 prod (A-12, D-08, Q-2026-11-30-01) | **Règle client** : `wrangler.local.jsonc` = local/test R2 actif ; `wrangler.jsonc` = git/prod R2 inactif | Étapes 77–79/84 testables local seulement ; **point de contrôle client « activation R2 prod » avant release finale** ; contrat §10/§12.4 documenté |
+| **Q5** | Contrainte unique chef/pupitre (A-17) | **A** — nettoyage doublons + index unique partiel | Migration **0009** additive (après 0008) ; étape 96 du plan |
+| **Q6** | Singleton `storage_usage` (A-18) | **A** — UUID constant + `CHECK` | Migration **0010** additive (après 0009) ; étape 97 du plan |
+| **Q7** | Suppression événement chef — cascade réponses (SEC-RLS-M03) | **Client** — suppression = définitive + `ON DELETE CASCADE` réponses. Pas d'annulation. Événements passés modifiables, visibilité figée. | `events_delete` : conserver cascade ; documenter §12.2 que suppression événement ≠ suppression compte (anonymisation). `docs/event.md` mis à jour. |
+| **Q8** | Événements `pupitre` existants modifiables (Q1 2026-11-20) | **B** — 4 événements `test` modifiables, `OLD.visibility` figée | `events_update` policy : `WITH CHECK (visibility = OLD.visibility)` pour ces cas (ou garde applicative). Pas de réécriture données. |
+| **Q9** | `can_view_event` branche `created_by` (Q2 2026-11-20) | **A** — conserver branche créateur | Aucun changement code/base ; confirmation consignée. |
+| **Q10** | Chef multi-pupitres + événement multi-pupitres (Q3 2026-11-20) | **A** — statu quo : exactement 1 pupitre | Aucun changement ; règle simple V1 confirmée. |
+| **Q11** | Source données publiques unique (A-09) | **A** — Neon seulement (`visibility='public'`, `is_published=true`) | Loaders publics alignés ; `lib/data/agenda.ts`, `articles.ts` supprimées. |
+| **Q12** | Page `/media` vide (A-10) | **A** — galerie publique R2 (local, activation prod finale) | Étape 84 confirmée ; route `/media` implémentée. |
+| **Q13** | TLS `rejectUnauthorized: false` (A-07) | **A** — `true` local + CA ; documenter Hyperdrive | `src/lib/db/index.ts` & `db-admin.ts` corrigés ; `docs/database.md` §1 matrice environnements. |
+| **Q14** | Clôture RSVP `TODAY` figé (A-22) | **A** — `parisToday()` recalculé + `app.today_paris()` SQL | `clock.ts` : `TODAY` supprimé ; `commands.ts` + policies RLS utilisent `app.today_paris()`. Migration additive si fonction absente. |
+| **Q15** | Limite corps JSON/multipart (A-35) | **A** — 1 Mo JSON / 500 Ko multipart (413) | `api/member/action/+server.ts` + `contact/+page.server.ts` : limites explicites streaming. |
+| **Q16** | Origine invitation `url.origin` (A-16) | **A** — `BETTER_AUTH_URL` canonique serveur | `api/member/action/+server.ts` ne transmet plus origine ; `buildInvitationUrl` lit `BETTER_AUTH_URL`. |
+| **Q17** | Échappement HTML noms e-mails (A-15) | **A** — `escapeHtml(user.name)` systématique | `src/lib/server/auth.ts` : `sendResetPassword`, `sendVerificationEmail` corrigées. |
+| **Q18** | `isChef` dans RLS `profile_pupitres_select` (SEC-RLS-F06) | **TRANCHÉE 2026-12-02 — option A (statu quo `0002`)** : « le rang de chacun est visible entre membres » | Aucune migration `0014` ; policy de `0002` inchangée ; `app.is_chef_of` (0011) seule voie sanctionnée dans le code ; étape 125 = documentation + matrice SQL (étape 112) ; contrat §12.8 aligné |
+
+---
+
+## 11.4 Point de contrôle client 2026-12-02 — étapes 114 à 125
+
+Décisions client **TRANCHÉES 2026-12-02** (A1=C, A2=A, A3.1 révisée AUTORISÉE, A3.2, B1, B2, Q18=option A), consignées dans `docs/questions.md` (sections 2026-12-02). Numérotation conservée (118 abandonnée, jamais réutilisée).
+
+#### Étape 114 (B) : Migration `0013_articles_public_model` — A1 + A2 — **LIVRÉE**
+
+- **Livrable** : `drizzle/0013_articles_public_model.sql` (journal idx 13) : colonnes éditoriales `articles.category` / `image_url` / `image_alt` (nullables) ; colonnes i18n **M1** `title_en` / `title_br` / `excerpt_en` / `excerpt_br` / `content_en` / `content_br` (nullables ; le français reste dans `title` / `excerpt` / `content`, aucune donnée réécrite) ; vue **`app.public_authors(id, first_name, last_name)`** `WITH (security_invoker = false)` + `GRANT SELECT ... TO bagad_app` ; seed `category` / `image_*` depuis l'ancien `src/lib/data/articles.ts` (`git show HEAD~:...`), aucune valeur inventée ; `src/lib/db/schema.ts` aligné
+- **Testable** : appliquée sur Neon `test` ; en `bagad_app` : `SELECT * FROM app.public_authors` OK, lecture anonyme de `public.profiles` refusée ; colonnes nullables → rien affiché si absent
+- **Dépend de** : 0012 ; décisions A1/A2
+- **Contrat** : `equipe/CONTRAT_API.md` §3 (DTO), §6.3, §11.2 ; `docs/database.md` §3/§8
+
+#### Étape 115 (B) : Fonctions de lecture publique avec repli fr — **LIVRÉE**
+
+- **Livrable** : `src/lib/server/data/public.ts` : `listPublicEvents({ lang })`, `listPublicArticles({ lang })`, `getPublicArticle({ lang, slug })` — repli `fr` `COALESCE(NULLIF(col_lang, ''), col_fr)` (jamais de valeur vide servie) ; auteur lu **uniquement** via `app.public_authors` (aucune jointure publique sur `profiles`)
+- **Testable** : `lang = 'en'` sans traduction → contenu `fr` servi ; article publié lisible anonymement, brouillon → `null`
+- **Dépend de** : Étape 114
+- **Contrat** : `equipe/CONTRAT_API.md` §11.2
+
+#### Étape 116 (F) : Loaders publics alignés + DTO définitif
+
+- **Livrable** : loaders `(public)/[lang=lang]` (`+page.server.ts`, `articles/+page.server.ts`, `articles/[slug]/+page.server.ts`) consomment les fonctions de l'étape 115 ; alignement de `src/lib/types.ts` (`PublicArticle` legacy `ArticleSection[]` → `content: string` Markdown — le contrat §3 fait foi, conflit C-2026-12-02-02) ; composants publics : `category` / `imageUrl` / `imageAlt` nullables → bloc non rendu si absent
+- **Testable** : `pnpm run check` vert sur les routes publiques ; page article avec et sans image
+- **Dépend de** : Étape 115
+- **Contrat** : §3, §6.1–§6.3
+
+#### Étape 117 (B) : TLS `src/lib/db/index.ts` — A3.1 révisée **AUTORISÉE**
+
+- **Livrable** : `connectDatabase` utilise `buildPgClientConfig` (`src/lib/server/pg-tls.ts`) ; plus de `ssl: { rejectUnauthorized: false }` en code versionné ; `db-connection.ts` supprimé, `hooks.server.ts` repointé, commentaires restaurés ; matrice local / Hyperdrive documentée dans `docs/database.md` §1
+- **Testable** : `grep rejectUnauthorized` → seul `pg-tls.ts` ; check/build OK ; **vérification runtime Testeur** : certificat réellement présenté et vérifié (connexion directe Neon en local ; terminaison TLS Hyperdrive sur Cloudflare) — A-07 couvert côté code
+- **Dépend de** : Rien
+- **Contrat** : `docs/database.md` §1
+
+#### Étape 118 : **ABANDONNÉE** (numéro conservé, jamais réutilisé)
+
+`.env` et `.dev.vars` (racine, jeu de clés identique) sont écrits et modifiés **manuellement par le client** ; aucun agent ne les crée, ne les lit ni ne les cite, aucun secret n'est recopié ; `.env.example` / `.env.local` / `.env.test` sont **interdits** ; `DATABASE_URL_PRODUCTION` inutilisable jusqu'à autorisation explicite de mise en production. Voir §2.4 et `equipe/CONTRAT_API.md` §13 point 30.
+
+#### Étape 119 (mainteneur) : `image-size` 2.1.0 → 2.3.0 — **LIVRÉE** (A3.2)
+
+- **Livrable** : `dependencies` épinglé `2.3.0` exact (exige Node >= 22), import racine inchangé, entrée `docs/mises-a-jour.md`
+- **Testable** : `pnpm ls image-size` → 2.3.0 ; build OK
+- **Dépend de** : Rien
+
+#### Étape 120 (mainteneur) : `@sveltejs/kit` 2.70.4 — **LIVRÉE** (B2)
+
+- **Livrable** : `devDependencies` épinglé `2.70.4` sans `^` (corrige 4 vulnérabilités High), verrou + entrée `docs/mises-a-jour.md` ; **risque accepté consigné pour l'agent sécurité : 66 vulnérabilités transitives** restent en V1 ; les 3 Critical (Kit 3.x) sont reportées en V2 (§8)
+- **Testable** : `pnpm ls @sveltejs/kit` → 2.70.4 ; check/build OK
+- **Dépend de** : Rien
+
+#### Étape 121 (B) : Limites de corps applicatives — Q15
+
+- **Livrable** : **1 Mo JSON / 500 Ko multipart**, refus précoce `413 payload_too_large`, lecture **streaming avec compteur d'octets** aux endpoints `POST /api/member/action` (JSON) et route `contact` (multipart) ; un `Content-Length` déclaré excessif est refusé tôt, avant tout parsing
+- **Testable** : POST de 1,1 Mo JSON → `413` avant parsing ; contrat §2.2 / §13 point 26
+- **Dépend de** : Rien
+
+#### Étape 122 (B) : Snapshots Drizzle `0005`–`0012` — SEC-RLS-F07
+
+- **Livrable** : génération des instantanés manquants sur copie dossier ; `git status drizzle/` propre ; tri de `_journal.json` par `idx` croissant (§8.3)
+- **Testable** : `drizzle-kit generate` ne recrée aucun objet existant ; `equipe/SECURITE.md` F07 levé
+- **Dépend de** : Étape 52
+
+#### Étape 123 (F) : Composants publics — guards nullables
+
+- **Livrable** : cartes articles / page article / accueil : `category`, `imageUrl`, `imageAlt` nullables → aucun rendu si absent, aucune valeur inventée (A2)
+- **Testable** : article sans image → pas de bloc image ; check vert
+- **Dépend de** : Étape 116
+
+#### Étape 124 (B+F) : `pnpm run check` + `pnpm run build`
+
+- **Livrable** : correction des 23 erreurs `svelte-check` restantes dans `src/routes/**` (frontend) ; build vert ; tests 225/225 maintenus
+- **Testable** : `pnpm run check` → 0 erreur ; `pnpm run build` OK
+- **Dépend de** : Étapes 114–123
+
+#### Étape 125 (B) : Q18 — **option A retenue** — documentation + matrice SQL — **PLANIFIÉE**
+
+- **Livrable** : **aucun changement de code ni de base** (pas de migration `0014`). Documentation : policy `profile_pupitres_select` de `0002` inchangée (« le rang de chacun est visible entre membres ») ; `app.is_chef_of(p_pupitre)` (0011) seule voie sanctionnée dans le code ; matrice SQL par rôle exécutée sur `test` (membre / chef / secrétaire / admin : visibilité des lignes `profile_pupitres`) ; note pour l'agent sécurité (`equipe/SECURITE.md`) : lisibilité SQL de `is_chef` par les membres actifs = décision produit client, non bloquante
+- **Testable** : matrice exécutée sur `test` et consignée dans `docs/journal.md` ; cohérence `equipe/CONTRAT_API.md` §12.8
+- **Dépend de** : Étape 112 ; arbitrage client 2026-12-02 (`docs/questions.md`)
+- **Contrat** : `equipe/CONTRAT_API.md` §12.8 ; `docs/database.md` §6 (matrice RLS)
 
 ---
 
