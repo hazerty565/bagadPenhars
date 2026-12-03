@@ -13,14 +13,6 @@ permissions:
     resource: 'equipe/INTEGRATION.md'
     effect: allow
 
-  # Scripts : refus général, sauf scripts de vérification autorisés
-  - action: edit
-    resource: 'scripts/**'
-    effect: deny
-  - action: edit
-    resource: 'scripts/verify-*'
-    effect: allow
-
   # Configurations et dépendances : lecture seule
   - action: edit
     resource: 'vite.config.*'
