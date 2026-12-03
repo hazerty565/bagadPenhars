@@ -461,6 +461,25 @@ Si un script n'existe pas, indique-le.
 
 ## 6.3 Démarrage local et Smoke Tests
 
+La commande de référence pour lancer l'application dans son environnement
+Cloudflare local est :
+
+`pnpm dev:wrangler`
+
+Cette commande exécute le build puis démarre Wrangler avec
+`wrangler.local.jsonc` :
+
+`pnpm build && wrangler dev -c wrangler.local.jsonc`
+
+Privilégie `pnpm dev:wrangler` pour les vérifications fonctionnelles
+nécessitant l'environnement Cloudflare local. N'utilise pas une autre
+configuration Wrangler à sa place et vérifie que les bindings locaux
+ne ciblent jamais les ressources Neon PROD.
+
+Si le build a déjà été exécuté séparément pour une vérification,
+évite de le relancer inutilement ; la commande `pnpm dev:wrangler`
+reconstruit toutefois l'application avant de démarrer Wrangler.
+
 Si l'environnement le permet :
 
 - Démarre l'application en local.
