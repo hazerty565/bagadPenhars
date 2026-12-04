@@ -100,13 +100,15 @@ export async function getOverviewPage(
 	// les lignes individuelles de event_responses (soumises au RLS).
 	const summaryMap = new Map<string, { present: number; absent: number; total: number }>();
 	for (const eventId of eventIds) {
-		const counts = await tx.execute(sql`select * from app.event_response_counts(${eventId})`);
+		const countsResult = await tx.execute(sql`select * from app.event_response_counts(${eventId})`);
+
 		let present = 0;
 		let absent = 0;
-		for (const c of (counts as unknown as Array<{ status: string; total: string }>)) {
-			if (c.status === 'present') present = Number(c.total ?? 0);
-			else if (c.status === 'absent') absent = Number(c.total ?? 0);
-		}
+
+	for (const c of countsResult.rows as Array<{ status: string; total: string }>) {
+    if (c.status === 'present') present = Number(c.total ?? 0);
+    else if (c.status === 'absent') absent = Number(c.total ?? 0);
+	}
 		summaryMap.set(eventId, { present, absent, total: present + absent });
 	}
 
